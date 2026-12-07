@@ -19,7 +19,7 @@ class BookingService {
       final subtotal = basePrice * days;
       return subtotal + (subtotal * taxRate);
     } catch (e) {
-      print('Error calculating price: $e');
+      debugPrint('Error calculating total price: $e');
       return 0.0;
     }
   }
@@ -37,22 +37,23 @@ class BookingService {
           .get();
       return snapshot.docs.map((doc) => BookingModel.fromMap(doc.data())).toList();
     } catch (e) {
-      print('Error fetching bookings by date range: $e');
+      debugPrint('Error fetching bookings by date range: $e');
       return [];
     }
   }
 
-  Future<void> createBooking(BuildContext context, BookingModel booking) async {
+    Future<void> createBooking(BuildContext context, BookingModel booking) async {
+    final hotelProvider = Provider.of<HotelProvider>(context, listen: false);
+    final notificationProvider = Provider.of<NotificationProvider>(context, listen: false);
+    final hotel = await hotelProvider.getHotelById(context, booking.hotelId);
     try {
       await _bookings.doc(booking.id).set(booking.toMap());
-      final hotel = await Provider.of<HotelProvider>(context, listen: false).getHotelById(context, booking.hotelId);
-      final notificationProvider = Provider.of<NotificationProvider>(context, listen: false);
       await notificationProvider.sendNotificationToAdmin(
         title: 'New Booking Request',
         body: 'A new booking for ${hotel?.name ?? "hotel"} is pending approval.',
       );
     } catch (e) {
-      print('Error creating booking: $e');
+      debugPrint('Error creating booking: $e');
       rethrow;
     }
   }
@@ -62,39 +63,39 @@ class BookingService {
       final snapshot = await _bookings.where('userId', isEqualTo: userId).get();
       return snapshot.docs.map((doc) => BookingModel.fromMap(doc.data())).toList();
     } catch (e) {
-      print('Error fetching user bookings: $e');
+      debugPrint('Error fetching user bookings: $e');
       return [];
     }
   }
 
   Future<void> cancelBooking(BuildContext context, String bookingId) async {
+    final notificationProvider = Provider.of<NotificationProvider>(context, listen: false);
     try {
       await _bookings.doc(bookingId).update({'status': 'cancelled'});
       final bookingDoc = await _bookings.doc(bookingId).get();
       final booking = BookingModel.fromMap(bookingDoc.data()!);
-      final notificationProvider = Provider.of<NotificationProvider>(context, listen: false);
       await notificationProvider.sendNotificationToUser(
         userId: booking.userId,
         title: 'Booking Cancelled',
         body: 'Your booking has been cancelled.',
       );
     } catch (e) {
-      print('Error cancelling booking: $e');
+      debugPrint('Error cancelling booking: $e');
       rethrow;
     }
   }
 
   Future<void> updateBooking(BuildContext context, BookingModel booking) async {
+    final notificationProvider = Provider.of<NotificationProvider>(context, listen: false);
     try {
       await _bookings.doc(booking.id).update(booking.toMap());
-      final notificationProvider = Provider.of<NotificationProvider>(context, listen: false);
       await notificationProvider.sendNotificationToUser(
         userId: booking.userId,
         title: 'Booking Updated',
         body: 'Your booking status is now ${booking.status}.',
       );
     } catch (e) {
-      print('Error updating booking: $e');
+      debugPrint('Error updating booking: $e');
       rethrow;
     }
   }
@@ -112,7 +113,7 @@ class BookingService {
       }
       return true;
     } catch (e) {
-      print('Error checking room availability: $e');
+      debugPrint('Error checking room availability: $e');
       return false;
     }
   }

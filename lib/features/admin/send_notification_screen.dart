@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
@@ -17,43 +16,60 @@ class _SendNotificationScreenState extends State<SendNotificationScreen> {
   final _userIdController = TextEditingController();
   bool _sending = false;
 
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _bodyController.dispose();
+    _userIdController.dispose();
+    super.dispose();
+  }
+
   Future<void> _sendNotification() async {
     final title = _titleController.text.trim();
     final body = _bodyController.text.trim();
+    final notificationProvider =
+        Provider.of<NotificationProvider>(context, listen: false);
+
     if (title.isEmpty || body.isEmpty) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Title and body are required')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Title and body are required')),
+      );
       return;
     }
 
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Confirm Send'),
         content: Text('Send to ${_userIdController.text.trim().isEmpty ? 'all users' : 'user ${_userIdController.text}'}?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(context, true), child: const Text('Send')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          ElevatedButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Send')),
         ],
       ),
     );
-    if (confirm != true) return;
+    if (confirm != true || !mounted) return;
 
     setState(() => _sending = true);
     try {
-      final notificationProvider = Provider.of<NotificationProvider>(context, listen: false);
       final userId = _userIdController.text.trim().isEmpty ? null : _userIdController.text.trim();
       if (userId == null) {
-        await notificationProvider.sendNotificationToAdmin(title: title, body: body); // Broadcast to admins for all-users
+        await notificationProvider.sendNotificationToAdmin(title: title, body: body);
       } else {
         await notificationProvider.sendNotificationToUser(userId: userId, title: title, body: body);
       }
 
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Notification sent successfully')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Notification sent successfully')),
+      );
       _titleController.clear();
       _bodyController.clear();
       _userIdController.clear();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -61,11 +77,10 @@ class _SendNotificationScreenState extends State<SendNotificationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Role-based check
     final authProvider = Provider.of<AuthProvider>(context);
     if (!authProvider.isAdmin) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        Navigator.pushReplacementNamed(context, '/home');
+        if (mounted) Navigator.pushReplacementNamed(context, '/home');
       });
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -96,7 +111,13 @@ class _SendNotificationScreenState extends State<SendNotificationScreen> {
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: _sending ? null : _sendNotification,
-              child: _sending ? const CircularProgressIndicator() : const Text('Send'),
+              child: _sending
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Send'),
             ),
           ],
         ),

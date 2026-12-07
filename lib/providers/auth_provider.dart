@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
@@ -18,26 +19,51 @@ class AuthProvider extends ChangeNotifier {
     _initUser();
   }
 
+  bool get _firebaseReady => Firebase.apps.isNotEmpty;
+
+  Future<String?> _currentFcmToken() async {
+    if (!_firebaseReady) return null;
+    try {
+      return await FirebaseMessaging.instance.getToken();
+    } catch (e) {
+      debugPrint('FCM token unavailable: $e');
+      return null;
+    }
+  }
+
+  Future<void> _loadProfileAndToken(User firebaseUser) async {
+    _user = await _authService.getUserProfile(firebaseUser.uid);
+    final fcmToken = await _currentFcmToken();
+    if (fcmToken != null && _user != null) {
+      await _authService.updateUserProfile(
+          _user!.uid, _user!.name, _user!.phone,
+          fcmToken: fcmToken);
+    }
+    notifyListeners();
+  }
+
   Future<void> _initUser() async {
     try {
+      if (!_firebaseReady) {
+        debugPrint('Firebase not initialised; skipping auth init');
+        return;
+      }
       final firebaseUser = FirebaseAuth.instance.currentUser;
       if (firebaseUser != null) {
-        _user = await _authService.getUserProfile(firebaseUser.uid);
-        // Update FCM token
-        final fcmToken = await FirebaseMessaging.instance.getToken();
-        if (fcmToken != null && _user != null) {
-          await _authService.updateUserProfile(_user!.uid, _user!.name, _user!.phone, fcmToken: fcmToken);
-        }
+        await _loadProfileAndToken(firebaseUser);
       }
     } catch (e) {
-      print('Error initializing user: $e');
+      debugPrint('Error initializing user: $e');
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  Future<void> updateUserProfile({required String name, required String phone}) async {
+  Future<void> updateUserProfile({
+    required String name,
+    required String phone,
+  }) async {
     if (_user == null) return;
     try {
       await _authService.updateUserProfile(_user!.uid, name, phone);
@@ -54,7 +80,7 @@ class AuthProvider extends ChangeNotifier {
       );
       notifyListeners();
     } catch (e) {
-      print('Error updating profile: $e');
+      debugPrint('Error updating profile: $e');
       rethrow;
     }
   }
@@ -63,15 +89,10 @@ class AuthProvider extends ChangeNotifier {
     try {
       final firebaseUser = await _authService.signIn(email, password);
       if (firebaseUser != null) {
-        _user = await _authService.getUserProfile(firebaseUser.uid);
-        final fcmToken = await FirebaseMessaging.instance.getToken();
-        if (fcmToken != null && _user != null) {
-          await _authService.updateUserProfile(_user!.uid, _user!.name, _user!.phone, fcmToken: fcmToken);
-        }
-        notifyListeners();
+        await _loadProfileAndToken(firebaseUser);
       }
     } catch (e) {
-      print('Sign-in error: $e');
+      debugPrint('Sign-in error: $e');
       rethrow;
     }
   }
@@ -80,15 +101,10 @@ class AuthProvider extends ChangeNotifier {
     try {
       final firebaseUser = await _authService.signUp(email, password, name);
       if (firebaseUser != null) {
-        _user = await _authService.getUserProfile(firebaseUser.uid);
-        final fcmToken = await FirebaseMessaging.instance.getToken();
-        if (fcmToken != null && _user != null) {
-          await _authService.updateUserProfile(_user!.uid, _user!.name, _user!.phone, fcmToken: fcmToken);
-        }
-        notifyListeners();
+        await _loadProfileAndToken(firebaseUser);
       }
     } catch (e) {
-      print('Sign-up error: $e');
+      debugPrint('Sign-up error: $e');
       rethrow;
     }
   }
@@ -99,7 +115,7 @@ class AuthProvider extends ChangeNotifier {
       _user = null;
       notifyListeners();
     } catch (e) {
-      print('Sign-out error: $e');
+      debugPrint('Sign-out error: $e');
       rethrow;
     }
   }

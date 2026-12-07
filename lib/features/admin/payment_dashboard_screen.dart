@@ -16,6 +16,15 @@ class _PaymentDashboardScreenState extends State<PaymentDashboardScreen> {
   String _filterStatus = 'all';
   DateTimeRange? _dateRange;
   final TextEditingController _searchController = TextEditingController();
+  List<PaymentModel> _payments = [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPayments();
+  }
 
   @override
   void dispose() {
@@ -23,7 +32,29 @@ class _PaymentDashboardScreenState extends State<PaymentDashboardScreen> {
     super.dispose();
   }
 
-  Future<void> _selectDateRange(BuildContext context) async {
+  Future<void> _loadPayments() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final payments =
+          await Provider.of<PaymentProvider>(context, listen: false).getAdminPayments();
+      if (!mounted) return;
+      setState(() {
+        _payments = payments;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _selectDateRange() async {
     final DateTimeRange? picked = await showDateRangePicker(
       context: context,
       firstDate: DateTime(2020),
@@ -39,11 +70,10 @@ class _PaymentDashboardScreenState extends State<PaymentDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Role-based check
     final authProvider = Provider.of<AuthProvider>(context);
     if (!authProvider.isAdmin) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        Navigator.pushReplacementNamed(context, '/home');
+        if (mounted) Navigator.pushReplacementNamed(context, '/home');
       });
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -53,8 +83,13 @@ class _PaymentDashboardScreenState extends State<PaymentDashboardScreen> {
         title: const Text('Payment Transactions'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: _loadPayments,
+            tooltip: 'Refresh',
+          ),
+          IconButton(
             icon: const Icon(Icons.filter_alt),
-            onPressed: () => _showFilterDialog(context),
+            onPressed: _showFilterDialog,
           ),
         ],
       ),
@@ -79,92 +114,81 @@ class _PaymentDashboardScreenState extends State<PaymentDashboardScreen> {
                 onChanged: (value) => setState(() {}),
               ),
             ),
-            Expanded(
-              child: _buildPaymentList(context),
-            ),
+            Expanded(child: _buildPaymentList()),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildPaymentList(BuildContext context) {
-    final paymentProvider = context.watch<PaymentProvider>();
-
-    if (paymentProvider.isLoading) {
+  Widget _buildPaymentList() {
+    if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (paymentProvider.error != null) {
-      return Center(child: Text(paymentProvider.error!));
+    if (_error != null) {
+      return Center(child: Text(_error!));
     }
 
-    return FutureBuilder<List<PaymentModel>>(
-      future: paymentProvider.getAdminPayments(context),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
+    var filteredPayments = _payments;
 
-        if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return const Center(child: Text('No payments found'));
-        }
+    if (_filterStatus != 'all') {
+      filteredPayments = filteredPayments.where((p) => p.status == _filterStatus).toList();
+    }
 
-        var filteredPayments = snapshot.data!;
-        
-        if (_filterStatus != 'all') {
-          filteredPayments = filteredPayments.where((p) => p.status == _filterStatus).toList();
-        }
+    if (_dateRange != null) {
+      filteredPayments = filteredPayments
+          .where((p) =>
+              p.createdAt.isAfter(_dateRange!.start) &&
+              p.createdAt.isBefore(_dateRange!.end))
+          .toList();
+    }
 
-        if (_dateRange != null) {
-          filteredPayments = filteredPayments.where((p) => p.createdAt.isAfter(_dateRange!.start) && p.createdAt.isBefore(_dateRange!.end)).toList();
-        }
-
-        if (_searchController.text.isNotEmpty) {
-          final searchTerm = _searchController.text.toLowerCase();
-          filteredPayments = filteredPayments.where((p) => 
+    if (_searchController.text.isNotEmpty) {
+      final searchTerm = _searchController.text.toLowerCase();
+      filteredPayments = filteredPayments
+          .where((p) =>
               p.bookingId.toLowerCase().contains(searchTerm) ||
               p.userId.toLowerCase().contains(searchTerm) ||
-              p.gatewayReference.toLowerCase().contains(searchTerm)).toList();
-        }
+              p.reference.toLowerCase().contains(searchTerm))
+          .toList();
+    }
 
-        if (filteredPayments.isEmpty) {
-          return const Center(child: Text('No matching payments found'));
-        }
+    if (filteredPayments.isEmpty) {
+      return const Center(child: Text('No matching payments found'));
+    }
 
-        return ListView.builder(
-          itemCount: filteredPayments.length,
-          itemBuilder: (context, index) {
-            final payment = filteredPayments[index];
-            return Card(
-              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: ListTile(
-                title: Text(
-                  '${payment.currency} ${payment.amount.toStringAsFixed(2)}',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+    return ListView.builder(
+      itemCount: filteredPayments.length,
+      itemBuilder: (context, index) {
+        final payment = filteredPayments[index];
+        return Card(
+          margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: ListTile(
+            title: Text(
+              '${payment.currency} ${payment.amount.toStringAsFixed(2)}',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Booking: ${payment.bookingId}'),
+                Text('Method: ${payment.paymentMethod}'),
+                Text(
+                  DateFormat('MMM dd, yyyy - HH:mm').format(payment.createdAt),
+                  style: const TextStyle(fontSize: 12),
                 ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Booking: ${payment.bookingId}'),
-                    Text('Method: ${payment.paymentMethod}'),
-                    Text(
-                      DateFormat('MMM dd, yyyy - HH:mm').format(payment.createdAt),
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ],
-                ),
-                trailing: Chip(
-                  label: Text(
-                    payment.status.toUpperCase(),
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  backgroundColor: _getStatusColor(payment.status),
-                ),
-                onTap: () => _showPaymentDetails(context, payment),
+              ],
+            ),
+            trailing: Chip(
+              label: Text(
+                payment.status.toUpperCase(),
+                style: const TextStyle(fontSize: 12),
               ),
-            );
-          },
+              backgroundColor: _getStatusColor(payment.status),
+            ),
+            onTap: () => _showPaymentDetails(payment),
+          ),
         );
       },
     );
@@ -183,10 +207,10 @@ class _PaymentDashboardScreenState extends State<PaymentDashboardScreen> {
     }
   }
 
-  void _showPaymentDetails(BuildContext context, PaymentModel payment) {
+  void _showPaymentDetails(PaymentModel payment) {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text('Payment Details - ${payment.id}'),
         content: SingleChildScrollView(
           child: Column(
@@ -198,7 +222,8 @@ class _PaymentDashboardScreenState extends State<PaymentDashboardScreen> {
               _buildDetailRow('User ID', payment.userId),
               _buildDetailRow('Payment Method', payment.paymentMethod),
               _buildDetailRow('Status', payment.status.toUpperCase()),
-              _buildDetailRow('Reference', payment.gatewayReference),
+              _buildDetailRow('Server verified', payment.serverVerified ? 'Yes' : 'No'),
+              _buildDetailRow('Reference', payment.reference.isNotEmpty ? payment.reference : payment.gatewayReference),
               _buildDetailRow('Created', DateFormat.yMMMd().add_jm().format(payment.createdAt)),
               if (payment.completedAt != null)
                 _buildDetailRow('Completed', DateFormat.yMMMd().add_jm().format(payment.completedAt!)),
@@ -206,15 +231,7 @@ class _PaymentDashboardScreenState extends State<PaymentDashboardScreen> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('CLOSE')),
-          if (payment.status == 'pending')
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Payment verification initiated')));
-              },
-              child: const Text('VERIFY'),
-            ),
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('CLOSE')),
         ],
       ),
     );
@@ -226,23 +243,23 @@ class _PaymentDashboardScreenState extends State<PaymentDashboardScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: 100, child: Text('$label:', style: const TextStyle(fontWeight: FontWeight.bold))),
+          SizedBox(width: 120, child: Text('$label:', style: const TextStyle(fontWeight: FontWeight.bold))),
           Expanded(child: Text(value)),
         ],
       ),
     );
   }
 
-  Future<void> _showFilterDialog(BuildContext context) async {
+  Future<void> _showFilterDialog() async {
     await showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Filter Payments'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             DropdownButtonFormField<String>(
-              value: _filterStatus,
+              initialValue: _filterStatus,
               items: const [
                 DropdownMenuItem(value: 'all', child: Text('All Statuses')),
                 DropdownMenuItem(value: 'successful', child: Text('Successful')),
@@ -254,7 +271,7 @@ class _PaymentDashboardScreenState extends State<PaymentDashboardScreen> {
             ),
             const SizedBox(height: 16),
             InkWell(
-              onTap: () => _selectDateRange(context),
+              onTap: _selectDateRange,
               child: InputDecorator(
                 decoration: const InputDecoration(labelText: 'Date Range'),
                 child: Text(
@@ -273,11 +290,11 @@ class _PaymentDashboardScreenState extends State<PaymentDashboardScreen> {
                 _filterStatus = 'all';
                 _dateRange = null;
               });
-              Navigator.pop(context);
+              Navigator.pop(dialogContext);
             },
             child: const Text('RESET'),
           ),
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('APPLY')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('APPLY')),
         ],
       ),
     );

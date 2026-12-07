@@ -8,7 +8,6 @@ import '../../models/booking_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/booking_provider.dart';
 import '../../providers/payment_provider.dart';
-import '../../providers/notification_provider.dart';
 import 'confirmation_screen.dart';
 
 class BookingScreen extends StatefulWidget {
@@ -64,7 +63,6 @@ class _BookingScreenState extends State<BookingScreen> {
     final authProvider = context.read<AuthProvider>();
     final paymentProvider = context.read<PaymentProvider>();
     final bookingProvider = context.read<BookingProvider>();
-    final notificationProvider = context.read<NotificationProvider>();
 
     if (_guests < 1 || selectedNights < 1) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -76,11 +74,10 @@ class _BookingScreenState extends State<BookingScreen> {
     setState(() => _isLoading = true);
 
     try {
-      // Create booking
       final booking = BookingModel(
         id: _bookingId!,
         userId: authProvider.user!.uid,
-        hotelId: widget.hotel.id, // Added hotelId
+        hotelId: widget.hotel.id,
         roomId: widget.room.id,
         checkIn: _checkIn,
         checkOut: _checkOut,
@@ -92,24 +89,57 @@ class _BookingScreenState extends State<BookingScreen> {
 
       await bookingProvider.createBooking(context, booking);
 
-      // Notify admin of new booking
-      await notificationProvider.sendNotificationToAdmin(
-        title: 'New Booking Request',
-        body: 'User ${authProvider.user!.email} created booking $_bookingId for ${widget.room.name} at ${widget.hotel.name}.',
-      );
-
-      // Process payment
-      await paymentProvider.initializePayment(
-        context: context,
+      final started = await paymentProvider.startPayment(
         userId: authProvider.user!.uid,
         bookingId: _bookingId!,
-        amount: widget.room.pricePerNight * selectedNights,
         email: authProvider.user!.email,
         phone: authProvider.user!.phone,
       );
+      if (started == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Payment could not start: ${paymentProvider.error}')),
+          );
+        }
+        return;
+      }
 
-      if (paymentProvider.currentPayment?.status == 'successful') {
-        // Update booking status
+      if (!mounted) return;
+      final paid = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Complete your payment'),
+          content: const Text(
+            'We opened the secure Paystack checkout in your browser. '
+            'Complete the payment there, then come back and confirm below.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('I have paid'),
+            ),
+          ],
+        ),
+      );
+
+      if (paid != true) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Payment not completed. Your booking is still pending.')),
+          );
+        }
+        return;
+      }
+
+      setState(() => _isLoading = true);
+      final confirmedPayment = await paymentProvider.confirmPayment();
+
+      if (confirmedPayment?.status == 'successful' && confirmedPayment!.serverVerified) {
         final updatedBooking = BookingModel(
           id: booking.id,
           userId: booking.userId,
@@ -120,12 +150,13 @@ class _BookingScreenState extends State<BookingScreen> {
           guests: booking.guests,
           totalPrice: booking.totalPrice,
           status: 'confirmed',
-          paymentId: paymentProvider.currentPayment!.id,
+          paymentId: confirmedPayment.id,
         );
 
+        if (!mounted) return;
         await bookingProvider.updateBooking(context, updatedBooking, {
           'status': 'confirmed',
-          'paymentId': paymentProvider.currentPayment!.id,
+          'paymentId': confirmedPayment.id,
         });
 
         if (mounted) {
@@ -134,15 +165,15 @@ class _BookingScreenState extends State<BookingScreen> {
             MaterialPageRoute(
               builder: (_) => ConfirmationScreen(
                 bookingId: _bookingId!,
-                paymentId: paymentProvider.currentPayment!.id,
+                paymentId: confirmedPayment.id,
               ),
             ),
           );
         }
-      } else if (paymentProvider.error != null) {
+      } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Payment failed: ${paymentProvider.error!}')),
+            SnackBar(content: Text('Payment failed: ${paymentProvider.error ?? 'not verified'}')),
           );
         }
       }
@@ -168,10 +199,9 @@ class _BookingScreenState extends State<BookingScreen> {
     final authProvider = context.watch<AuthProvider>();
     final paymentProvider = context.watch<PaymentProvider>();
 
-    // Role-based check
     if (authProvider.user == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        Navigator.pushReplacementNamed(context, '/login');
+        if (mounted) Navigator.pushReplacementNamed(context, '/login');
       });
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -191,7 +221,6 @@ class _BookingScreenState extends State<BookingScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Booking details
                     Text(
                       'Room: ${widget.room.name}',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
@@ -202,7 +231,6 @@ class _BookingScreenState extends State<BookingScreen> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 20),
-                    // Date selection
                     Card(
                       elevation: 2,
                       child: Column(
@@ -225,7 +253,6 @@ class _BookingScreenState extends State<BookingScreen> {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    // Guest selection
                     Card(
                       elevation: 2,
                       child: ListTile(
@@ -245,7 +272,6 @@ class _BookingScreenState extends State<BookingScreen> {
                       ),
                     ),
                     const Spacer(),
-                    // Total and payment button
                     Card(
                       elevation: 2,
                       child: Padding(

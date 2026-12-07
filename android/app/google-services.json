@@ -1,22 +1,22 @@
 {
   "project_info": {
-    "project_number": "848175632202",
-    "firebase_url": "https://elam-muniafu-default-rtdb.firebaseio.com",
-    "project_id": "elam-muniafu",
-    "storage_bucket": "elam-muniafu.firebasestorage.app"
+    "project_number": "327372824916",
+    "firebase_url": "https://elams-booking-default-rtdb.firebaseio.com",
+    "project_id": "elams-booking",
+    "storage_bucket": "elams-booking.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:848175632202:android:ca08bb1c363b60b6cd3bb3",
+        "mobilesdk_app_id": "1:327372824916:android:73ac374a205a9b24b8e8c1",
         "android_client_info": {
-          "package_name": "com.example.muniafu"
+          "package_name": "com.muniafu.bookings"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAUVokyn3UAaDdg3aqPXynCePquteVJeeU"
+          "current_key": "AIzaSyBvfhKD0ETXUPTi9aNPSpIKUJ49AogpVY8"
         }
       ],
       "services": {

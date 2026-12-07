@@ -139,14 +139,15 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
 
       final ref = FirebaseFirestore.instance.collection('rooms').doc(roomId);
 
+      final message = widget.roomId == null ? 'Room added' : 'Room updated';
       if (widget.roomId == null) {
         await ref.set(room.toMap());
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Room added')));
       } else {
         await ref.update(room.toMap());
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Room updated')));
       }
 
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       Navigator.pop(context, true);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Save failed: $e')));
@@ -346,7 +347,8 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
                             child: ElevatedButton.icon(
                               onPressed: () async {
                                 final picked = await _picker.pickImage(source: ImageSource.camera, imageQuality: 80);
-                                if (picked != null) setState(() => _newImages.add(File(picked.path)));
+                                if (picked == null || !mounted) return;
+                                setState(() => _newImages.add(File(picked.path)));
                               },
                               icon: const Icon(Icons.camera_alt),
                               label: const Text('Camera'),

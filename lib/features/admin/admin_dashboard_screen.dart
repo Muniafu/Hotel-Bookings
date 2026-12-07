@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
@@ -12,7 +11,7 @@ class AdminDashboardScreen extends StatelessWidget {
     final auth = Provider.of<AuthProvider>(context);
     if (!auth.isAdmin) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        Navigator.pushReplacementNamed(context, '/home');
+        if (context.mounted) Navigator.pushReplacementNamed(context, '/home');
       });
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -25,7 +24,7 @@ class AdminDashboardScreen extends StatelessWidget {
         icon: Icons.notifications_active,
         color: Colors.redAccent,
         routeName: '/admin/send-notification',
-        badgeStream: notificationProvider.listenToUnreadNotificationCount(),
+        badgeStream: notificationProvider.listenToUnreadNotificationCount('admin'),
       ),
       _DashboardItem(
         title: 'Manage Properties',
@@ -59,9 +58,13 @@ class AdminDashboardScreen extends StatelessWidget {
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
-            onPressed: () {
-              auth.signOut();
-              Navigator.pushReplacementNamed(context, '/login');
+            onPressed: () async {
+              try {
+                await auth.signOut();
+              } catch (_) {}
+              if (context.mounted) {
+                Navigator.pushReplacementNamed(context, '/login');
+              }
             },
           ),
         ],
@@ -143,7 +146,7 @@ class _DashboardCard extends StatelessWidget {
       onTap: () => Navigator.pushNamed(context, item.routeName),
       child: Card(
         elevation: 4,
-        color: item.color.withOpacity(0.1),
+        color: item.color.withValues(alpha: 0.1),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         child: Stack(
           children: [

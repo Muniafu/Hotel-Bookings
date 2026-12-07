@@ -167,7 +167,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                               const SizedBox(width: 10),
                               StreamBuilder<int>(
-                                stream: notificationProvider.listenToUnreadNotificationCount(),
+                                stream: notificationProvider.listenToUnreadNotificationCount(authProvider.user!.uid),
                                 builder: (context, snapshot) {
                                   final unreadCount = snapshot.data ?? 0;
                                   return Stack(
@@ -182,7 +182,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           top: 0,
                                           child: Container(
                                             padding: const EdgeInsets.all(4),
-                                            decoration: BoxDecoration(
+                                            decoration: const BoxDecoration(
                                               color: Colors.red,
                                               shape: BoxShape.circle,
                                             ),
@@ -364,16 +364,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                           ),
                         ),
-                        if (hotel.tags.isNotEmpty)
-                          Wrap(
-                            spacing: 6,
-                            children: hotel.tags
-                                .map((t) => Chip(
-                                      label: Text(t, style: const TextStyle(fontSize: 12)),
-                                      backgroundColor: Colors.orange.shade100,
-                                    ))
-                                .toList(),
-                          ),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -389,7 +379,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              "\$${hotel.basePrice.toStringAsFixed(0)}/night",
+                              "KES ${hotel.basePrice.toStringAsFixed(0)}/night",
                               style: TextStyle(
                                 color: Colors.green.shade700,
                                 fontWeight: FontWeight.bold,

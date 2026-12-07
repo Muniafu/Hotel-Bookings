@@ -1,4 +1,6 @@
 class PaymentModel {
+  static const List<String> statuses = ['pending', 'successful', 'failed', 'refunded'];
+
   final String id;
   final String bookingId;
   final String userId;
@@ -6,7 +8,9 @@ class PaymentModel {
   final String currency;
   final String status;
   final String paymentMethod;
+  final String reference;
   final String gatewayReference;
+  final bool serverVerified;
   final DateTime createdAt;
   final DateTime? completedAt;
 
@@ -18,10 +22,13 @@ class PaymentModel {
     this.currency = 'KES',
     this.status = 'pending',
     required this.paymentMethod,
-    required this.gatewayReference,
+    required this.reference,
+    this.gatewayReference = '',
+    this.serverVerified = false,
     required this.createdAt,
     this.completedAt,
-  });
+  })  : assert(amount >= 0, 'Payment amount cannot be negative'),
+        assert(statuses.contains(status), 'Unknown payment status: $status');
 
   PaymentModel copyWith({
     String? id,
@@ -31,7 +38,9 @@ class PaymentModel {
     String? currency,
     String? status,
     String? paymentMethod,
+    String? reference,
     String? gatewayReference,
+    bool? serverVerified,
     DateTime? createdAt,
     DateTime? completedAt,
   }) {
@@ -43,7 +52,9 @@ class PaymentModel {
       currency: currency ?? this.currency,
       status: status ?? this.status,
       paymentMethod: paymentMethod ?? this.paymentMethod,
+      reference: reference ?? this.reference,
       gatewayReference: gatewayReference ?? this.gatewayReference,
+      serverVerified: serverVerified ?? this.serverVerified,
       createdAt: createdAt ?? this.createdAt,
       completedAt: completedAt ?? this.completedAt,
     );
@@ -57,9 +68,12 @@ class PaymentModel {
         currency: map['currency']?.toString() ?? 'KES',
         status: map['status']?.toString() ?? 'pending',
         paymentMethod: map['paymentMethod']?.toString() ?? '',
+        reference: map['reference']?.toString() ?? '',
         gatewayReference: map['gatewayReference']?.toString() ?? '',
-        createdAt: map['createdAt'] != null ? DateTime.tryParse(map['createdAt']) ?? DateTime.now() : DateTime.now(),
-        completedAt: map['completedAt'] != null ? DateTime.tryParse(map['completedAt']) : null,
+        serverVerified: map['serverVerified'] == true,
+        createdAt: _parseDate(map['createdAt'], 'createdAt'),
+        completedAt:
+            map['completedAt'] == null ? null : _parseDate(map['completedAt'], 'completedAt'),
       );
 
   Map<String, dynamic> toMap() => {
@@ -70,8 +84,18 @@ class PaymentModel {
         'currency': currency,
         'status': status,
         'paymentMethod': paymentMethod,
+        'reference': reference,
         'gatewayReference': gatewayReference,
+        'serverVerified': serverVerified,
         'createdAt': createdAt.toIso8601String(),
         'completedAt': completedAt?.toIso8601String(),
       };
+
+  static DateTime _parseDate(Object? value, String field) {
+    final parsed = value == null ? null : DateTime.tryParse(value.toString());
+    if (parsed == null) {
+      throw FormatException('PaymentModel: missing or invalid "$field"');
+    }
+    return parsed;
+  }
 }

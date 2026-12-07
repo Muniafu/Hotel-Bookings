@@ -2,7 +2,6 @@ class HotelModel {
   final String id;
   final String name;
   final String address;
-  final Map<String, double> coordinates;
   final String description;
   final List<String> amenities;
   final List<String> images;
@@ -13,74 +12,52 @@ class HotelModel {
   final double avgPrice;
   final double basePrice;
   final double taxRate;
-  final List<String> seoTags;
   final int availableRooms;
-  final List<String> tags;
 
-  HotelModel({
+  const HotelModel({
     required this.id,
     required this.name,
     required this.address,
-    required this.coordinates,
-    required this.description,
-    required this.amenities,
-    required this.images,
+    this.description = '',
+    this.amenities = const [],
+    this.images = const [],
     this.coverImage,
-    required this.rating,
+    this.rating = 0.0,
     this.isPopular = false,
     this.isNew = false,
     this.avgPrice = 0.0,
     this.basePrice = 0.0,
     this.taxRate = 0.0,
-    this.seoTags = const [],
     this.availableRooms = 0,
-    this.tags = const [],
-  });
+  })  : assert(name.length > 0),
+        assert(rating >= 0 && rating <= 5),
+        assert(basePrice >= 0),
+        assert(taxRate >= 0),
+        assert(availableRooms >= 0);
 
-  factory HotelModel.fromMap(Map<String, dynamic>? map, {String? id}) {
-    map ??= {};
-    final coordsRaw = (map['coordinates'] ?? <String, dynamic>{}) as Map<String, dynamic>;
-    final Map<String, double> coords = {};
-    coordsRaw.forEach((k, v) {
-      if (v is num) {
-        coords[k] = v.toDouble();
-      } else {
-        coords[k] = double.tryParse(v.toString()) ?? 0.0;
-      }
-    });
-
-    List<String> parseList(dynamic v) {
-      if (v == null) return [];
-      if (v is List) return v.map((e) => e.toString()).toList();
-      return v.toString().split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
-    }
-
+  factory HotelModel.fromMap(Map<String, dynamic> map, {required String id}) {
     return HotelModel(
-      id: id ?? (map['id']?.toString() ?? ''),
+      id: id,
       name: map['name']?.toString() ?? '',
       address: map['address']?.toString() ?? '',
-      coordinates: coords,
       description: map['description']?.toString() ?? '',
-      amenities: parseList(map['amenities']),
-      images: parseList(map['images']),
+      amenities:
+          (map['amenities'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
+      images: (map['images'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
       coverImage: map['coverImage']?.toString(),
-      rating: (map['rating'] ?? 0).toDouble().clamp(0, 5),
-      isPopular: map['isPopular'] ?? false,
-      isNew: map['isNew'] ?? false,
-      avgPrice: (map['avgPrice'] ?? 0).toDouble().clamp(0, double.infinity),
-      basePrice: (map['basePrice'] ?? 0).toDouble().clamp(0, double.infinity),
-      taxRate: (map['taxRate'] ?? 0).toDouble().clamp(0, 1),
-      seoTags: parseList(map['seoTags']),
-      availableRooms: int.tryParse((map['availableRooms'] ?? '0').toString()) ?? 0,
-      tags: parseList(map['tags']),
+      rating: (map['rating'] as num?)?.toDouble() ?? 0.0,
+      isPopular: map['isPopular'] == true,
+      isNew: map['isNew'] == true,
+      avgPrice: (map['avgPrice'] as num?)?.toDouble() ?? 0.0,
+      basePrice: (map['basePrice'] as num?)?.toDouble() ?? 0.0,
+      taxRate: (map['taxRate'] as num?)?.toDouble() ?? 0.0,
+      availableRooms: (map['availableRooms'] as num?)?.toInt() ?? 0,
     );
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
         'name': name,
         'address': address,
-        'coordinates': coordinates,
         'description': description,
         'amenities': amenities,
         'images': images,
@@ -91,8 +68,41 @@ class HotelModel {
         'avgPrice': avgPrice,
         'basePrice': basePrice,
         'taxRate': taxRate,
-        'seoTags': seoTags,
         'availableRooms': availableRooms,
-        'tags': tags,
       };
+
+  double get priceWithTax => basePrice + (basePrice * taxRate);
+
+  HotelModel copyWith({
+    String? name,
+    String? address,
+    String? description,
+    List<String>? amenities,
+    List<String>? images,
+    String? coverImage,
+    double? rating,
+    bool? isPopular,
+    bool? isNew,
+    double? avgPrice,
+    double? basePrice,
+    double? taxRate,
+    int? availableRooms,
+  }) {
+    return HotelModel(
+      id: id,
+      name: name ?? this.name,
+      address: address ?? this.address,
+      description: description ?? this.description,
+      amenities: amenities ?? this.amenities,
+      images: images ?? this.images,
+      coverImage: coverImage ?? this.coverImage,
+      rating: rating ?? this.rating,
+      isPopular: isPopular ?? this.isPopular,
+      isNew: isNew ?? this.isNew,
+      avgPrice: avgPrice ?? this.avgPrice,
+      basePrice: basePrice ?? this.basePrice,
+      taxRate: taxRate ?? this.taxRate,
+      availableRooms: availableRooms ?? this.availableRooms,
+    );
+  }
 }

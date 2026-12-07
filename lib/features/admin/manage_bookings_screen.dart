@@ -1,12 +1,9 @@
-import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/notification_provider.dart';
-import '../../models/booking_model.dart';
 
 class ManageBookingsScreen extends StatefulWidget {
   const ManageBookingsScreen({super.key});
@@ -17,7 +14,6 @@ class ManageBookingsScreen extends StatefulWidget {
 
 class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
   final bookingsRef = FirebaseFirestore.instance.collection('bookings');
-  final Map<String, List<Map<String, dynamic>>> _roomBookingsCache = {};
 
   DateTime? _fromDate;
   DateTime? _toDate;
@@ -88,40 +84,52 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
   }
 
   Future<void> _updateBookingDoc(String id, Map<String, dynamic> changes) async {
+    final notificationProvider =
+        Provider.of<NotificationProvider>(context, listen: false);
+    final messenger = ScaffoldMessenger.of(context);
     try {
       await bookingsRef.doc(id).update(changes);
-      final notificationProvider = Provider.of<NotificationProvider>(context, listen: false);
-      final bookingDoc = await bookingsRef.doc(id).get();
-      final bookingData = bookingDoc.data();
-      if (bookingData != null) {
-        await notificationProvider.sendNotificationToUser(
-          userId: bookingData['userId'] ?? '',
-          title: 'Booking Updated',
-          body: 'Your booking status is now ${changes['status'] ?? 'updated'}.',
-        );
+      try {
+        final bookingDoc = await bookingsRef.doc(id).get();
+        final bookingData = bookingDoc.data();
+        if (bookingData != null) {
+          await notificationProvider.sendNotificationToUser(
+            userId: bookingData['userId'] ?? '',
+            title: 'Booking Updated',
+            body: 'Your booking status is now ${changes['status'] ?? 'updated'}.',
+          );
+        }
+      } catch (e) {
+        debugPrint('Booking update notification failed: $e');
       }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Booking updated')));
+      messenger.showSnackBar(const SnackBar(content: Text('Booking updated')));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Update failed: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Update failed: $e')));
     }
   }
 
   Future<void> _cancelBooking(String id) async {
+    final notificationProvider =
+        Provider.of<NotificationProvider>(context, listen: false);
+    final messenger = ScaffoldMessenger.of(context);
     try {
       await bookingsRef.doc(id).update({'status': 'cancelled'});
-      final notificationProvider = Provider.of<NotificationProvider>(context, listen: false);
-      final bookingDoc = await bookingsRef.doc(id).get();
-      final bookingData = bookingDoc.data();
-      if (bookingData != null) {
-        await notificationProvider.sendNotificationToUser(
-          userId: bookingData['userId'] ?? '',
-          title: 'Booking Cancelled',
-          body: 'Your booking has been cancelled.',
-        );
+      try {
+        final bookingDoc = await bookingsRef.doc(id).get();
+        final bookingData = bookingDoc.data();
+        if (bookingData != null) {
+          await notificationProvider.sendNotificationToUser(
+            userId: bookingData['userId'] ?? '',
+            title: 'Booking Cancelled',
+            body: 'Your booking has been cancelled.',
+          );
+        }
+      } catch (e) {
+        debugPrint('Booking cancel notification failed: $e');
       }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Booking cancelled')));
+      messenger.showSnackBar(const SnackBar(content: Text('Booking cancelled')));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Cancel failed: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Cancel failed: $e')));
     }
   }
 
@@ -148,33 +156,65 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
     return buffer.toString();
   }
 
-  Future<void> _triggerPreStayReminders(List<Map<String, dynamic>> bookings) async {
+  Future<void> _triggerPreStayReminders() async {
     await Future.delayed(const Duration(seconds: 1));
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pre-stay reminders triggered (placeholder)')));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Pre-stay reminders triggered (placeholder)')),
+    );
   }
 
-  Color _statusColor(String s) {
-    switch (s) {
-      case 'confirmed':
-        return Colors.green;
-      case 'checked_in':
-        return Colors.blue;
-      case 'checked_out':
-        return Colors.grey;
-      case 'cancelled':
-        return Colors.red;
-      default:
-        return Colors.orange;
+  Future<void> _exportCsv() async {
+    setState(() => _isExporting = true);
+    try {
+      final snapshot = await bookingsRef.get();
+      final docs = snapshot.docs.map((d) => d.data()).where(_passesFilters).toList();
+      final csv = await _exportBookingsToCsv(docs);
+      if (!mounted) return;
+      setState(() => _isExporting = false);
+      await showDialog(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('CSV Export (preview)'),
+          content: SingleChildScrollView(
+            child: Text(csv.substring(0, csv.length.clamp(0, 2000))),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isExporting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Export failed: $e')),
+      );
     }
+  }
+
+  Future<void> _computeRevenue() async {
+    final snapshot = await bookingsRef.get();
+    final docs = snapshot.docs.map((d) => d.data()).where(_passesFilters).toList();
+    double revenue = 0;
+    for (var b in docs) {
+      revenue += ((b['totalPrice'] ?? 0) as num).toDouble();
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Total revenue (filtered): KES ${revenue.toStringAsFixed(2)}')),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    // Role-based check
     final authProvider = Provider.of<AuthProvider>(context);
     if (!authProvider.isAdmin) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        Navigator.pushReplacementNamed(context, '/home');
+        if (mounted) Navigator.pushReplacementNamed(context, '/home');
       });
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -185,45 +225,17 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
         actions: [
           IconButton(
             tooltip: 'Export visible bookings to CSV',
-            icon: _isExporting ? const CircularProgressIndicator(color: Colors.white, strokeWidth: 2) : const Icon(Icons.download),
-            onPressed: _isExporting ? null : () async {
-              setState(() => _isExporting = true);
-              try {
-                final snapshot = await bookingsRef.get();
-                final docs = snapshot.docs.map((d) => d.data()).where(_passesFilters).toList();
-                final csv = await _exportBookingsToCsv(docs);
-                setState(() => _isExporting = false);
-                if (!mounted) return;
-                await showDialog(
-                  context: context,
-                  builder: (_) => AlertDialog(
-                    title: const Text('CSV Export (preview)'),
-                    content: SingleChildScrollView(child: Text(csv.substring(0, csv.length.clamp(0, 2000)))),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
-                    ],
-                  ),
-                );
-              } catch (e) {
-                setState(() => _isExporting = false);
-                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e')));
-              }
-            },
+            icon: _isExporting
+                ? const CircularProgressIndicator(color: Colors.white, strokeWidth: 2)
+                : const Icon(Icons.download),
+            onPressed: _isExporting ? null : _exportCsv,
           ),
           PopupMenuButton<String>(
             onSelected: (v) async {
               if (v == 'trigger_reminders') {
-                final snapshot = await bookingsRef.get();
-                final docs = snapshot.docs.map((d) => d.data() as Map<String, dynamic>).where(_passesFilters).toList();
-                await _triggerPreStayReminders(docs);
+                await _triggerPreStayReminders();
               } else if (v == 'revenue_report') {
-                final snapshot = await bookingsRef.get();
-                final docs = snapshot.docs.map((d) => d.data() as Map<String, dynamic>).where(_passesFilters).toList();
-                double revenue = 0;
-                for (var b in docs) {
-                  revenue += (b['totalPrice'] ?? 0) as num;
-                }
-                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Total revenue (filtered): \$${revenue.toStringAsFixed(2)}')));
+                await _computeRevenue();
               }
             },
             itemBuilder: (_) => [
@@ -271,9 +283,9 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 children: [
                   _statusChoice('all', 'All'),
+                  _statusChoice('pending', 'Pending'),
                   _statusChoice('confirmed', 'Confirmed'),
-                  _statusChoice('checked_in', 'Checked In'),
-                  _statusChoice('checked_out', 'Checked Out'),
+                  _statusChoice('completed', 'Completed'),
                   _statusChoice('cancelled', 'Cancelled'),
                 ],
               ),
@@ -286,14 +298,10 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
                   if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
 
                   final docs = snapshot.data!.docs;
-                  _roomBookingsCache.clear();
-                  for (var d in docs) {
-                    final m = d.data() as Map<String, dynamic>;
-                    final roomId = m['roomId'] ?? 'unknown';
-                    _roomBookingsCache.putIfAbsent(roomId, () => []).add(m);
-                  }
 
-                  final visibleDocs = docs.where((d) => _passesFilters(d.data() as Map<String, dynamic>)).toList();
+                  final visibleDocs = docs
+                      .where((d) => _passesFilters(d.data() as Map<String, dynamic>))
+                      .toList();
 
                   if (visibleDocs.isEmpty) {
                     return const Center(child: Text('No bookings found for selected filters.'));
@@ -362,7 +370,7 @@ class _BookingCardState extends State<_BookingCard> {
   late TextEditingController _guestCtrl;
   late DateTime _checkIn;
   late DateTime _checkOut;
-  late String _status;
+  String _status = 'pending';
 
   final DateFormat _dateFmt = DateFormat.yMMMd();
 
@@ -377,7 +385,7 @@ class _BookingCardState extends State<_BookingCard> {
       _checkIn = DateTime.now();
       _checkOut = DateTime.now().add(const Duration(days: 1));
     }
-    _status = (widget.data['status'] ?? 'confirmed');
+    _status = (widget.data['status'] ?? 'pending').toString();
   }
 
   @override
@@ -394,18 +402,20 @@ class _BookingCardState extends State<_BookingCard> {
       firstDate: DateTime(2000),
       lastDate: DateTime.now().add(const Duration(days: 365 * 3)),
     );
-    if (picked != null) {
-      setState(() {
-        if (isStart) _checkIn = picked;
-        else _checkOut = picked;
-      });
-    }
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (isStart) {
+        _checkIn = picked;
+      } else {
+        _checkOut = picked;
+      }
+    });
   }
 
   Widget _statusChip(String status) {
     return Chip(
       label: Text(status.replaceAll('_', ' ').toUpperCase()),
-      backgroundColor: _statusColor(status).withOpacity(0.15),
+      backgroundColor: _statusColor(status).withValues(alpha: 0.15),
       labelStyle: TextStyle(color: _statusColor(status)),
     );
   }
@@ -414,21 +424,21 @@ class _BookingCardState extends State<_BookingCard> {
     switch (s) {
       case 'confirmed':
         return Colors.green;
-      case 'checked_in':
+      case 'pending':
+        return Colors.orange;
+      case 'completed':
         return Colors.blue;
-      case 'checked_out':
-        return Colors.grey;
       case 'cancelled':
         return Colors.red;
       default:
-        return Colors.orange;
+        return Colors.grey;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final d = widget.data;
-    final status = d['status'] ?? 'unknown';
+    final status = (d['status'] ?? 'unknown').toString();
     final color = _statusColor(status);
     final userId = d['userId'] ?? 'Unknown';
 
@@ -437,8 +447,11 @@ class _BookingCardState extends State<_BookingCard> {
       child: Column(
         children: [
           ListTile(
-            leading: CircleAvatar(backgroundColor: color.withOpacity(0.2), child: Icon(Icons.book_online, color: color)),
-            title: Text('Booking ${d['id']?.toString().substring(0, 6) ?? '—'} • \$${(d['totalPrice'] ?? 0).toString()}'),
+            leading: CircleAvatar(
+              backgroundColor: color.withValues(alpha: 0.2),
+              child: Icon(Icons.book_online, color: color),
+            ),
+            title: Text('Booking ${d['id']?.toString().substring(0, 6) ?? '—'} • KES ${(d['totalPrice'] ?? 0).toString()}'),
             subtitle: Text('${_dateFmt.format(_checkIn)} → ${_dateFmt.format(_checkOut)}'),
             trailing: Wrap(
               spacing: 8,
@@ -446,7 +459,10 @@ class _BookingCardState extends State<_BookingCard> {
                 if (widget.conflict)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(color: Colors.red.shade100, borderRadius: BorderRadius.circular(8)),
+                    decoration: BoxDecoration(
+                      color: Colors.red.shade100,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                     child: const Text('CONFLICT', style: TextStyle(color: Colors.red)),
                   ),
                 _statusChip(status),
@@ -470,8 +486,8 @@ class _BookingCardState extends State<_BookingCard> {
                   ),
                   ListTile(
                     leading: const Icon(Icons.payment),
-                    title: Text('Payment: ${(d['paymentId'] ?? 'N/A')}'),
-                    subtitle: Text('Amount: \$${(d['totalPrice'] ?? 0).toString()}'),
+                    title: Text('Payment: ${(d['paymentId'] ?? '') == '' ? 'N/A' : d['paymentId']}'),
+                    subtitle: Text('Amount: KES ${(d['totalPrice'] ?? 0).toString()}'),
                   ),
                   const Divider(),
                   if (_editing) ...[
@@ -502,11 +518,11 @@ class _BookingCardState extends State<_BookingCard> {
                     ),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
-                      value: _status,
+                      initialValue: _status,
                       items: const [
+                        DropdownMenuItem(value: 'pending', child: Text('Pending')),
                         DropdownMenuItem(value: 'confirmed', child: Text('Confirmed')),
-                        DropdownMenuItem(value: 'checked_in', child: Text('Checked In')),
-                        DropdownMenuItem(value: 'checked_out', child: Text('Checked Out')),
+                        DropdownMenuItem(value: 'completed', child: Text('Completed')),
                         DropdownMenuItem(value: 'cancelled', child: Text('Cancelled')),
                       ],
                       onChanged: (v) => setState(() => _status = v ?? _status),
@@ -515,11 +531,15 @@ class _BookingCardState extends State<_BookingCard> {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        OutlinedButton(onPressed: () => setState(() => _editing = false), child: const Text('Cancel')),
+                        OutlinedButton(
+                          onPressed: () => setState(() => _editing = false),
+                          child: const Text('Cancel'),
+                        ),
                         const SizedBox(width: 8),
                         ElevatedButton(
                           onPressed: () async {
-                            final guests = int.tryParse(_guestCtrl.text) ?? (d['guests'] ?? 1);
+                            final guests = int.tryParse(_guestCtrl.text) ??
+                                ((d['guests'] as num?)?.toInt() ?? 1);
                             final changes = {
                               'guests': guests,
                               'checkIn': _checkIn.toIso8601String(),
@@ -527,6 +547,7 @@ class _BookingCardState extends State<_BookingCard> {
                               'status': _status,
                             };
                             await widget.onUpdate(changes);
+                            if (!mounted) return;
                             setState(() => _editing = false);
                           },
                           child: const Text('Save'),
@@ -536,9 +557,17 @@ class _BookingCardState extends State<_BookingCard> {
                   ] else ...[
                     Row(
                       children: [
-                        TextButton.icon(onPressed: () => setState(() => _editing = true), icon: const Icon(Icons.edit), label: const Text('Modify')),
+                        TextButton.icon(
+                          onPressed: () => setState(() => _editing = true),
+                          icon: const Icon(Icons.edit),
+                          label: const Text('Modify'),
+                        ),
                         const SizedBox(width: 8),
-                        TextButton.icon(onPressed: widget.onCancel, icon: const Icon(Icons.cancel), label: const Text('Cancel')),
+                        TextButton.icon(
+                          onPressed: widget.onCancel,
+                          icon: const Icon(Icons.cancel),
+                          label: const Text('Cancel'),
+                        ),
                       ],
                     ),
                   ],

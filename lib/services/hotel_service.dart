@@ -1,22 +1,25 @@
+import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/hotel_model.dart';
 import '../models/room_model.dart';
 
 class HotelService {
-  final CollectionReference<Map<String, dynamic>> _hotels = FirebaseFirestore.instance.collection('hotels').withConverter<Map<String, dynamic>>(
-        fromFirestore: (snap, _) => snap.data() ?? <String, dynamic>{},
-        toFirestore: (m, _) => m,
-      );
-  final CollectionReference<Map<String, dynamic>> _rooms = FirebaseFirestore.instance.collection('rooms').withConverter<Map<String, dynamic>>(
-        fromFirestore: (snap, _) => snap.data() ?? <String, dynamic>{},
-        toFirestore: (m, _) => m,
-      );
+  final CollectionReference<Map<String, dynamic>> _hotels =
+      FirebaseFirestore.instance.collection('hotels').withConverter<Map<String, dynamic>>(
+            fromFirestore: (snap, _) => snap.data() ?? <String, dynamic>{},
+            toFirestore: (m, _) => m,
+          );
+  final CollectionReference<Map<String, dynamic>> _rooms =
+      FirebaseFirestore.instance.collection('rooms').withConverter<Map<String, dynamic>>(
+            fromFirestore: (snap, _) => snap.data() ?? <String, dynamic>{},
+            toFirestore: (m, _) => m,
+          );
 
   Future<void> addHotel(HotelModel hotel) async {
     try {
       await _hotels.doc(hotel.id).set(hotel.toMap());
     } catch (e) {
-      print('Error adding hotel: $e');
+      debugPrint('Error adding hotel: $e');
       rethrow;
     }
   }
@@ -25,7 +28,7 @@ class HotelService {
     try {
       await _hotels.doc(hotel.id).update(hotel.toMap());
     } catch (e) {
-      print('Error updating hotel: $e');
+      debugPrint('Error updating hotel: $e');
       rethrow;
     }
   }
@@ -34,7 +37,7 @@ class HotelService {
     try {
       await _hotels.doc(id).delete();
     } catch (e) {
-      print('Error deleting hotel: $e');
+      debugPrint('Error deleting hotel: $e');
       rethrow;
     }
   }
@@ -48,15 +51,17 @@ class HotelService {
       Query<Map<String, dynamic>> q = _hotels;
       q = q.orderBy('rating', descending: true).limit(limit);
       if (searchQuery != null && searchQuery.trim().isNotEmpty) {
-        final qText = searchQuery.trim();
-        q = q.where('name', isGreaterThanOrEqualTo: qText).where('name', isLessThanOrEqualTo: '$qText\uf8ff');
+        final queryText = searchQuery.trim();
+        q = q
+            .where('name', isGreaterThanOrEqualTo: queryText)
+            .where('name', isLessThanOrEqualTo: '$queryText\uf8ff');
       }
       if (startAfter != null) {
         q = q.startAfterDocument(startAfter);
       }
       return await q.get();
     } catch (e) {
-      print('Error fetching hotels: $e');
+      debugPrint('Error fetching hotels: $e');
       rethrow;
     }
   }
@@ -68,7 +73,7 @@ class HotelService {
       final data = doc.data()!;
       return HotelModel.fromMap(data, id: doc.id);
     } catch (e) {
-      print('Error fetching hotel: $e');
+      debugPrint('Error fetching hotel: $e');
       return null;
     }
   }
@@ -78,7 +83,7 @@ class HotelService {
       final snapshot = await _rooms.where('hotelId', isEqualTo: hotelId).get();
       return snapshot.docs.map((doc) => RoomModel.fromMap(doc.data())).toList();
     } catch (e) {
-      print('Error fetching rooms: $e');
+      debugPrint('Error fetching rooms: $e');
       return [];
     }
   }

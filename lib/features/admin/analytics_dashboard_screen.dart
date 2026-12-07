@@ -1,9 +1,7 @@
-import 'dart:async';
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 
@@ -18,6 +16,13 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen> {
   String _selectedPeriod = "Monthly";
   final List<String> _periodOptions = ["Daily", "Weekly", "Monthly", "Custom"];
   DateTimeRange? _dateRange;
+  Future<Map<String, dynamic>>? _analyticsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _analyticsFuture = fetchAnalytics();
+  }
 
   Future<Map<String, dynamic>> fetchAnalytics() async {
     try {
@@ -39,12 +44,12 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen> {
         final data = doc.data() as Map<String, dynamic>;
         if ((data['status'] ?? '') == 'confirmed') {
           totalRevenue += (data['totalPrice'] as num?)?.toDouble() ?? 0;
-          uniqueUsers.add(data['userId'] as String);
+          final uid = data['userId']?.toString() ?? '';
+          if (uid.isNotEmpty) uniqueUsers.add(uid);
           try {
             final checkIn = DateTime.parse(data['checkIn']);
             final checkOut = DateTime.parse(data['checkOut']);
-            final nights = checkOut.difference(checkIn).inDays;
-            totalNights += nights;
+            totalNights += checkOut.difference(checkIn).inDays;
           } catch (e) {
             // Skip invalid dates
           }
@@ -55,7 +60,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen> {
       if (reviewsSnapshot.docs.isNotEmpty) {
         final sumRatings = reviewsSnapshot.docs.fold<double>(
           0.0,
-          (sum, r) => sum + ((r['rating'] ?? 0) as num).toDouble(),
+          (acc, r) => acc + ((r['rating'] ?? 0) as num).toDouble(),
         );
         avgRating = sumRatings / reviewsSnapshot.docs.length;
       }
@@ -76,18 +81,21 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen> {
         'adr': adr,
       };
     } catch (e) {
-      print('Analytics error: $e');
-      return {}; // Empty on error
+      debugPrint('Analytics error: $e');
+      return {};
     }
+  }
+
+  void _refresh() {
+    setState(() => _analyticsFuture = fetchAnalytics());
   }
 
   @override
   Widget build(BuildContext context) {
-    // Role-based check
     final authProvider = Provider.of<AuthProvider>(context);
     if (!authProvider.isAdmin) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        Navigator.pushReplacementNamed(context, '/home');
+        if (mounted) Navigator.pushReplacementNamed(context, '/home');
       });
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -105,18 +113,23 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen> {
                 lastDate: DateTime.now(),
                 initialDateRange: _dateRange,
               );
-              if (picked != null) setState(() => _dateRange = picked);
+              if (picked != null) {
+                setState(() => _dateRange = picked);
+                _refresh();
+              }
             },
           ),
           DropdownButton<String>(
             value: _selectedPeriod,
-            items: _periodOptions.map((period) => DropdownMenuItem<String>(value: period, child: Text(period))).toList(),
+            items: _periodOptions
+                .map((period) => DropdownMenuItem<String>(value: period, child: Text(period)))
+                .toList(),
             onChanged: (value) => setState(() => _selectedPeriod = value ?? 'Monthly'),
           ),
         ],
       ),
       body: FutureBuilder<Map<String, dynamic>>(
-        future: fetchAnalytics(),
+        future: _analyticsFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -139,21 +152,18 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen> {
                     crossAxisSpacing: 16,
                     mainAxisSpacing: 16,
                     children: [
-                      _buildMetricCard("Total Revenue", "\$${data['totalRevenue'].toStringAsFixed(2)}", Icons.attach_money),
+                      _buildMetricCard("Total Revenue", "KES ${data['totalRevenue'].toStringAsFixed(2)}", Icons.attach_money),
                       _buildMetricCard("Total Bookings", "${data['totalBookings']}", Icons.book_online),
                       _buildMetricCard("Unique Users", "${data['uniqueUsers']}", Icons.people),
                       _buildMetricCard("Avg Rating", "${data['averageRating'].toStringAsFixed(1)}", Icons.star),
                       _buildMetricCard("Occupancy Rate", "${data['occupancyRate'].toStringAsFixed(1)}%", Icons.hotel),
-                      _buildMetricCard("RevPAR", "\$${data['revPar'].toStringAsFixed(2)}", Icons.trending_up),
-                      _buildMetricCard("ADR", "\$${data['adr'].toStringAsFixed(2)}", Icons.trending_up),
+                      _buildMetricCard("RevPAR", "KES ${data['revPar'].toStringAsFixed(2)}", Icons.trending_up),
+                      _buildMetricCard("ADR", "KES ${data['adr'].toStringAsFixed(2)}", Icons.trending_up),
                       _buildMetricCard("Total Reviews", "${data['totalReviews']}", Icons.rate_review),
                     ],
                   ),
                   const SizedBox(height: 20),
-                  SizedBox(
-                    height: 300,
-                    child: _buildTrendChart(),
-                  ),
+                  SizedBox(height: 300, child: _buildTrendChart()),
                 ],
               ),
             ),
@@ -194,10 +204,10 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen> {
           leftTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
-              reservedSize: 40,
+              reservedSize: 56,
               getTitlesWidget: (value, meta) => SideTitleWidget(
-                child: Text("\$${value.toInt()}"),
                 meta: meta,
+                child: Text("KES${value.toInt()}"),
               ),
             ),
           ),
@@ -205,8 +215,8 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen> {
             sideTitles: SideTitles(
               showTitles: true,
               getTitlesWidget: (value, meta) => SideTitleWidget(
-                child: Text("M${value.toInt() + 1}"),
                 meta: meta,
+                child: Text("M${value.toInt() + 1}"),
               ),
             ),
           ),

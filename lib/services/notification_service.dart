@@ -1,25 +1,56 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 class NotificationService {
-  final FirebaseMessaging _fcm = FirebaseMessaging.instance;
-  final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
+  final FlutterLocalNotificationsPlugin _localNotifications =
+      FlutterLocalNotificationsPlugin();
+  bool _initialized = false;
+
+  bool get isFirebaseAvailable => Firebase.apps.isNotEmpty;
 
   Future<void> initFCM() async {
+    if (!isFirebaseAvailable) {
+      debugPrint('NotificationService: Firebase unavailable, skipping FCM init.');
+      return;
+    }
+    if (_initialized) return;
     try {
-      await _fcm.requestPermission();
+      await FirebaseMessaging.instance.requestPermission();
       const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
       const iosInit = DarwinInitializationSettings();
       const initSettings = InitializationSettings(android: androidInit, iOS: iosInit);
       await _localNotifications.initialize(initSettings);
       FirebaseMessaging.onMessage.listen(_showLocalNotification);
-      FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {});
+      FirebaseMessaging.onMessageOpenedApp.listen((_) {});
+      _initialized = true;
     } catch (e) {
-      print('Error initializing FCM: $e');
+      debugPrint('Error initializing FCM: $e');
     }
   }
 
-  Future<void> _showLocalNotification(RemoteMessage message) async {
+  Future<String?> getDeviceToken() async {
+    if (!isFirebaseAvailable) return null;
+    try {
+      return await FirebaseMessaging.instance.getToken();
+    } catch (e) {
+      debugPrint('Error getting device token: $e');
+      return null;
+    }
+  }
+
+  void onNotificationReceived(void Function(dynamic message) onMessage) {
+    if (!isFirebaseAvailable) return;
+    FirebaseMessaging.onMessage.listen(onMessage);
+  }
+
+  void onNotificationOpened(void Function(dynamic message) onOpen) {
+    if (!isFirebaseAvailable) return;
+    FirebaseMessaging.onMessageOpenedApp.listen(onOpen);
+  }
+
+  Future<void> _showLocalNotification(dynamic message) async {
     try {
       const androidDetails = AndroidNotificationDetails(
         'default_channel',
@@ -27,32 +58,15 @@ class NotificationService {
         importance: Importance.high,
         priority: Priority.high,
       );
-      const notificationDetails = NotificationDetails(android: androidDetails);
+      const details = NotificationDetails(android: androidDetails);
       await _localNotifications.show(
         message.hashCode,
         message.notification?.title ?? 'New Notification',
         message.notification?.body ?? '',
-        notificationDetails,
+        details,
       );
     } catch (e) {
-      print('Error showing local notification: $e');
+      debugPrint('Error showing local notification: $e');
     }
-  }
-
-  Future<String?> getDeviceToken() async {
-    try {
-      return await _fcm.getToken();
-    } catch (e) {
-      print('Error getting device token: $e');
-      return null;
-    }
-  }
-
-  void onNotificationReceived(Function(RemoteMessage) onMessage) {
-    FirebaseMessaging.onMessage.listen(onMessage);
-  }
-
-  void onNotificationOpened(Function(RemoteMessage) onOpen) {
-    FirebaseMessaging.onMessageOpenedApp.listen(onOpen);
   }
 }

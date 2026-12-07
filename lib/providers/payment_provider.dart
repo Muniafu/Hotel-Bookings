@@ -14,11 +14,9 @@ class PaymentProvider with ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get error => _error;
 
-  Future<void> initializePayment({
-    required BuildContext context,
+  Future<PaymentModel?> startPayment({
     required String userId,
     required String bookingId,
-    required double amount,
     required String email,
     String? phone,
     String checkoutMethod = 'card',
@@ -26,34 +24,51 @@ class PaymentProvider with ChangeNotifier {
     _isLoading = true;
     _error = null;
     notifyListeners();
-
     try {
-      _currentPayment = await _paymentService.initializePayment(
-        context: context,
+      final payment = await _paymentService.startPayment(
         userId: userId,
         bookingId: bookingId,
-        amount: amount,
         email: email,
         phone: phone,
         checkoutMethod: checkoutMethod,
       );
+      _currentPayment = payment;
+      return payment;
     } catch (e) {
       _error = 'Payment error: $e';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_error!)));
+      return null;
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  Future<List<PaymentModel>> getAdminPayments(BuildContext context) async {
+  Future<PaymentModel?> confirmPayment() async {
+    final payment = _currentPayment;
+    if (payment == null) return null;
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      final confirmed = await _paymentService.confirmPayment(payment);
+      _currentPayment = confirmed;
+      return confirmed;
+    } catch (e) {
+      _error = 'Payment verification failed: $e';
+      return null;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<List<PaymentModel>> getAdminPayments([BuildContext? context]) async {
     try {
       _isLoading = true;
       notifyListeners();
       return await _paymentService.getPaymentsForAdmin();
     } catch (e) {
       _error = 'Failed to load payments: $e';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_error!)));
       return [];
     } finally {
       _isLoading = false;

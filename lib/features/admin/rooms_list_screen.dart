@@ -92,7 +92,7 @@ class _RoomsListScreenState extends State<RoomsListScreen> {
                   ...existing.map<Widget>((e) {
                     final label = e['label'] ?? '${e['start']} → ${e['end']}';
                     final price = e['price'] ?? '';
-                    return ListTile(title: Text(label), trailing: Text('\$${price.toString()}'));
+                    return ListTile(title: Text(label), trailing: Text('KES ${price.toString()}'));
                   }),
                 TextField(controller: controllerLabel, decoration: const InputDecoration(labelText: 'Label (e.g. Xmas)')),
                 TextField(controller: controllerPrice, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Price')),
@@ -132,7 +132,9 @@ class _RoomsListScreenState extends State<RoomsListScreen> {
                 ElevatedButton(
                   onPressed: () async {
                     if (controllerPrice.text.isEmpty || start == null || end == null) {
-                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Fill all fields')));
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Fill all fields')));
+                      }
                       return;
                     }
                     final entry = {
@@ -142,9 +144,15 @@ class _RoomsListScreenState extends State<RoomsListScreen> {
                       'end': end!.toIso8601String(),
                     };
                     final updated = List.from(existing)..add(entry);
-                    await roomsRef.doc(docId).update({'seasonalPrices': updated});
-                    Navigator.pop(context);
-                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Seasonal price saved')));
+                    final navigator = Navigator.of(ctx);
+                    final messenger = ScaffoldMessenger.of(ctx);
+                    try {
+                      await roomsRef.doc(docId).update({'seasonalPrices': updated});
+                      navigator.pop();
+                      messenger.showSnackBar(const SnackBar(content: Text('Seasonal price saved')));
+                    } catch (e) {
+                      messenger.showSnackBar(SnackBar(content: Text('Save failed: $e')));
+                    }
                   },
                   child: const Text('Save seasonal price'),
                 ),
@@ -189,7 +197,7 @@ class _RoomsListScreenState extends State<RoomsListScreen> {
       final overlapEnd = co.isBefore(end) ? co : end;
       if (overlapEnd.isAfter(overlapStart)) {
         bookedNights += overlapEnd.difference(overlapStart).inDays;
-        revenue += (data['totalPrice'] ?? 0) as num;
+        revenue += ((data['totalPrice'] ?? 0) as num).toDouble();
       }
     }
     final occupancy = (bookedNights / days).clamp(0, 1);
@@ -256,7 +264,7 @@ class _RoomsListScreenState extends State<RoomsListScreen> {
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Text('Capacity: $capacity • \$${price.toStringAsFixed(2)}/night'),
+                    Text('Capacity: $capacity • KES ${price.toStringAsFixed(0)}/night'),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -299,7 +307,7 @@ class _RoomsListScreenState extends State<RoomsListScreen> {
                                   children: [
                                     Text('Occupancy: ${(stats['occupancyRate'] * 100).toStringAsFixed(1)}%'),
                                     const SizedBox(height: 6),
-                                    Text('Revenue: \$${stats['revenue'].toStringAsFixed(2)}'),
+                                    Text('Revenue: KES ${stats['revenue'].toStringAsFixed(2)}'),
                                   ],
                                 ),
                                 actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
@@ -352,7 +360,7 @@ class _RoomsListScreenState extends State<RoomsListScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('\$${price.toStringAsFixed(0)}'),
+                      Text('KES ${price.toStringAsFixed(0)}'),
                       IconButton(onPressed: () => _duplicateRoom(id, data), icon: const Icon(Icons.copy, size: 18)),
                     ],
                   ),

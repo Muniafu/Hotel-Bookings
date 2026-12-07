@@ -4,9 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
-import 'package:reorderable_grid_view/reorderable_grid_view.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, Uint8List;
-import 'package:cloud_firestore/cloud_firestore.dart'; // For SettableMetadata
 
 import '../../providers/hotel_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -54,14 +52,27 @@ class _AddEditPropertyScreenState extends State<AddEditPropertyScreen> {
       descController.text = hotel.description;
       ratingController.text = hotel.rating.toString();
       amenitiesController.text = hotel.amenities.join(', ');
-      latController.text = (hotel.coordinates['lat'] ?? 0).toString();
-      lngController.text = (hotel.coordinates['lng'] ?? 0).toString();
       basePriceController.text = hotel.basePrice.toString();
       taxRateController.text = (hotel.taxRate * 100).toString();
       availableRoomsController.text = hotel.availableRooms.toString();
-      tagsController.text = hotel.tags.join(', ');
-      seoTagsController.text = hotel.seoTags.join(', ');
     }
+  }
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    addressController.dispose();
+    descController.dispose();
+    ratingController.dispose();
+    amenitiesController.dispose();
+    seoTagsController.dispose();
+    basePriceController.dispose();
+    taxRateController.dispose();
+    latController.dispose();
+    lngController.dispose();
+    availableRoomsController.dispose();
+    tagsController.dispose();
+    super.dispose();
   }
 
   double getCalculatedPrice() {
@@ -70,18 +81,77 @@ class _AddEditPropertyScreenState extends State<AddEditPropertyScreen> {
     return base + (base * (tax / 100));
   }
 
+  Widget _thumbnail({
+    required Widget image,
+    required bool isCover,
+    required VoidCallback onTap,
+    required VoidCallback onRemove,
+  }) {
+    return SizedBox(
+      width: 96,
+      height: 96,
+      child: Stack(
+        children: [
+          GestureDetector(
+            onTap: onTap,
+            child: Container(
+              width: 96,
+              height: 96,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: isCover ? Colors.indigo : Colors.transparent,
+                  width: 3,
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: image,
+              ),
+            ),
+          ),
+          if (isCover)
+            const Positioned(
+              bottom: 2,
+              left: 2,
+              child: Icon(Icons.star, size: 18, color: Colors.amber),
+            ),
+          Positioned(
+            top: 2,
+            right: 2,
+            child: GestureDetector(
+              onTap: onRemove,
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: const BoxDecoration(
+                  color: Colors.black54,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.close, size: 14, color: Colors.white),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> pickImages() async {
     try {
       final pickedFiles = await picker.pickMultiImage();
-      if (pickedFiles.isNotEmpty) {
+      if (pickedFiles.isEmpty) return;
+
+      if (kIsWeb) {
+        final bytesList = <Uint8List>[];
+        for (final file in pickedFiles) {
+          bytesList.add(await file.readAsBytes());
+        }
+        if (!mounted) return;
+        setState(() => _webImages.addAll(bytesList));
+      } else {
+        if (!mounted) return;
         setState(() {
-          if (kIsWeb) {
-            for (var file in pickedFiles) {
-              file.readAsBytes().then((bytes) => _webImages.add(bytes));
-            }
-          } else {
-            _images.addAll(pickedFiles.map((file) => File(file.path)));
-          }
+          _images.addAll(pickedFiles.map((file) => File(file.path)));
         });
       }
     } catch (e) {
@@ -96,14 +166,26 @@ class _AddEditPropertyScreenState extends State<AddEditPropertyScreen> {
   Future<void> saveHotel() async {
     if (!_formKey.currentState!.validate()) return;
 
+    if (nameController.text.trim().isEmpty ||
+        addressController.text.trim().isEmpty ||
+        descController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Name, address and description are required')),
+      );
+      return;
+    }
+
+    final hotelProvider = Provider.of<HotelProvider>(context, listen: false);
+    final service = HotelService();
+
     setState(() => isLoading = true);
 
     try {
       final id = widget.hotel?.id ?? const Uuid().v4();
-      final List<String> uploadedUrls = [];
-      String? coverImageFinalUrl;
+      final List<String> uploadedUrls =
+          widget.hotel != null ? List<String>.from(widget.hotel!.images) : [];
+      String? coverImageFinalUrl = widget.hotel?.coverImage;
 
-      // Upload mobile images
       for (var i = 0; i < _images.length; i++) {
         final ref = FirebaseStorage.instance
             .ref()
@@ -119,7 +201,6 @@ class _AddEditPropertyScreenState extends State<AddEditPropertyScreen> {
         }
       }
 
-      // Upload web images
       for (var i = 0; i < _webImages.length; i++) {
         final ref = FirebaseStorage.instance
             .ref()
@@ -144,40 +225,29 @@ class _AddEditPropertyScreenState extends State<AddEditPropertyScreen> {
         id: id,
         name: nameController.text.trim(),
         address: addressController.text.trim(),
-        coordinates: {
-          'lat': double.tryParse(latController.text) ?? 0,
-          'lng': double.tryParse(lngController.text) ?? 0
-        },
         description: descController.text.trim(),
         amenities: amenitiesController.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList(),
         images: uploadedUrls,
         coverImage: coverImageFinalUrl,
-        rating: double.tryParse(ratingController.text.trim()) ?? 0.0,
-        seoTags: seoTagsController.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList(),
-        basePrice: double.tryParse(basePriceController.text) ?? 0.0,
+        rating: double.tryParse(ratingController.text.trim()) ?? 0.0, basePrice: double.tryParse(basePriceController.text) ?? 0.0,
         taxRate: (double.tryParse(taxRateController.text) ?? 0) / 100,
         avgPrice: getCalculatedPrice(),
         availableRooms: int.tryParse(availableRoomsController.text) ?? 0,
-        isPopular: false,
-        isNew: widget.hotel == null,
-        tags: tagsController.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList(),
-      );
-
-      final service = HotelService();
-      final hotelProvider = Provider.of<HotelProvider>(context, listen: false);
+        isPopular: widget.hotel?.isPopular ?? false,
+        isNew: widget.hotel?.isNew ?? true
+        );
 
       if (widget.hotel == null) {
         await service.addHotel(hotel);
-        await hotelProvider.fetchHotels(refresh: true);
       } else {
         await service.updateHotel(hotel);
       }
+      await hotelProvider.fetchHotels(refresh: true);
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(widget.hotel == null ? 'Hotel added successfully' : 'Hotel updated successfully')),
-        );
-      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(widget.hotel == null ? 'Hotel added successfully' : 'Hotel updated successfully')),
+      );
       Navigator.pop(context);
     } catch (e) {
       if (mounted) {
@@ -192,11 +262,10 @@ class _AddEditPropertyScreenState extends State<AddEditPropertyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Role-based check
     final authProvider = Provider.of<AuthProvider>(context);
     if (!authProvider.isAdmin) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        Navigator.pushReplacementNamed(context, '/home');
+        if (mounted) Navigator.pushReplacementNamed(context, '/home');
       });
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -213,6 +282,7 @@ class _AddEditPropertyScreenState extends State<AddEditPropertyScreen> {
                 builder: (context, constraints) {
                   return Stepper(
                     currentStep: _currentStep,
+                    onStepTapped: (step) => setState(() => _currentStep = step),
                     onStepContinue: () {
                       if (_currentStep < 2) {
                         if (_formKey.currentState!.validate()) {
@@ -237,58 +307,40 @@ class _AddEditPropertyScreenState extends State<AddEditPropertyScreen> {
                               icon: const Icon(Icons.photo_library),
                               label: const Text("Pick Images"),
                             ),
-                            const SizedBox(height: 8),
-                            SizedBox(
-                              height: constraints.maxHeight * 0.3,
-                              child: ReorderableGridView.count(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                crossAxisCount: constraints.maxWidth > 600 ? 4 : 3,
-                                children: [
-                                  if (kIsWeb)
-                                    ..._webImages.asMap().entries.map((entry) => GestureDetector(
-                                          key: ValueKey('web_${entry.key}'),
-                                          onTap: () => setState(() => _coverImageUrl = 'web_${entry.key}'),
-                                          child: Stack(
-                                            fit: StackFit.expand,
-                                            children: [
-                                              Image.memory(entry.value, fit: BoxFit.cover),
-                                              if (_coverImageUrl == 'web_${entry.key}')
-                                                Container(
-                                                  color: Colors.black45,
-                                                  child: const Center(child: Icon(Icons.star, color: Colors.yellow)),
-                                                )
-                                            ],
-                                          ),
-                                        )),
-                                  if (!kIsWeb)
-                                    ..._images.asMap().entries.map((entry) => GestureDetector(
-                                          key: ValueKey('mobile_${entry.key}'),
-                                          onTap: () => setState(() => _coverImageUrl = 'mobile_${entry.key}'),
-                                          child: Stack(
-                                            fit: StackFit.expand,
-                                            children: [
-                                              Image.file(entry.value, fit: BoxFit.cover),
-                                              if (_coverImageUrl == 'mobile_${entry.key}')
-                                                Container(
-                                                  color: Colors.black45,
-                                                  child: const Center(child: Icon(Icons.star, color: Colors.yellow)),
-                                                )
-                                            ],
-                                          ),
-                                        )),
-                                ],
-                                onReorder: (oldIndex, newIndex) {
-                                  if (kIsWeb) {
-                                    final item = _webImages.removeAt(oldIndex);
-                                    _webImages.insert(newIndex, item);
-                                  } else {
-                                    final item = _images.removeAt(oldIndex);
-                                    _images.insert(newIndex, item);
-                                  }
-                                  setState(() {});
-                                },
+                            const SizedBox(height: 12),
+                            const Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'Tap an image to make it the cover • tap the ✕ to remove',
+                                style: TextStyle(fontSize: 12, color: Colors.grey),
                               ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                if (kIsWeb)
+                                  ..._webImages.asMap().entries.map((e) => _thumbnail(
+                                        image: Image.memory(e.value,
+                                            fit: BoxFit.cover, width: 96, height: 96),
+                                        isCover: _coverImageUrl == 'web_${e.key}',
+                                        onTap: () => setState(
+                                            () => _coverImageUrl = 'web_${e.key}'),
+                                        onRemove: () =>
+                                            setState(() => _webImages.removeAt(e.key)),
+                                      )),
+                                if (!kIsWeb)
+                                  ..._images.asMap().entries.map((e) => _thumbnail(
+                                        image: Image.file(e.value,
+                                            fit: BoxFit.cover, width: 96, height: 96),
+                                        isCover: _coverImageUrl == 'mobile_${e.key}',
+                                        onTap: () => setState(
+                                            () => _coverImageUrl = 'mobile_${e.key}'),
+                                        onRemove: () =>
+                                            setState(() => _images.removeAt(e.key)),
+                                      )),
+                              ],
                             ),
                           ],
                         ),
@@ -340,7 +392,7 @@ class _AddEditPropertyScreenState extends State<AddEditPropertyScreen> {
                           children: [
                             TextFormField(
                               controller: basePriceController,
-                              decoration: const InputDecoration(labelText: "Base Price"),
+                              decoration: const InputDecoration(labelText: "Base Price (KES)"),
                               keyboardType: TextInputType.number,
                               validator: (value) {
                                 final price = double.tryParse(value ?? '');
@@ -359,7 +411,7 @@ class _AddEditPropertyScreenState extends State<AddEditPropertyScreen> {
                               },
                             ),
                             Text(
-                              "Avg Price: \$${getCalculatedPrice().toStringAsFixed(2)}",
+                              "Avg Price: KES ${getCalculatedPrice().toStringAsFixed(2)}",
                               style: const TextStyle(fontWeight: FontWeight.bold),
                             ),
                             TextFormField(

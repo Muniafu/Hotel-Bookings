@@ -64,10 +64,7 @@ class _ManagePropertiesScreenState extends State<ManagePropertiesScreen> {
           if (_selectedHotels.isNotEmpty)
             IconButton(
               icon: const Icon(Icons.delete),
-              onPressed: () {
-                provider.bulkDeleteHotels(context, _selectedHotels.toList());
-                setState(() => _selectedHotels.clear());
-              },
+              onPressed: _deleteSelected,
             ),
           IconButton(
             icon: const Icon(Icons.sort),
@@ -103,6 +100,38 @@ class _ManagePropertiesScreenState extends State<ManagePropertiesScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _deleteSelected() async {
+    final provider = Provider.of<HotelProvider>(context, listen: false);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Delete ${_selectedHotels.length} properties?'),
+        content: const Text('This action is irreversible.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await provider.bulkDeleteHotels(context, _selectedHotels.toList());
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Delete failed: $e')),
+        );
+      }
+    }
+    if (mounted) setState(() => _selectedHotels.clear());
   }
 
   Widget _buildSearchBar(HotelProvider provider) {
@@ -160,8 +189,11 @@ class _ManagePropertiesScreenState extends State<ManagePropertiesScreen> {
         child: InkWell(
           onLongPress: () {
             setState(() {
-              if (isSelected) _selectedHotels.remove(hotel.id);
-              else _selectedHotels.add(hotel.id);
+              if (isSelected) {
+                _selectedHotels.remove(hotel.id);
+              } else {
+                _selectedHotels.add(hotel.id);
+              }
             });
           },
           onTap: () => Navigator.pushNamed(context, '/admin/edit-property', arguments: hotel),
@@ -191,7 +223,7 @@ class _ManagePropertiesScreenState extends State<ManagePropertiesScreen> {
                   children: [
                     _buildStarRating(hotel.rating),
                     const Spacer(),
-                    Text("\$${hotel.avgPrice.toStringAsFixed(2)}/night"),
+                    Text("KES ${hotel.avgPrice.toStringAsFixed(2)}/night"),
                   ],
                 ),
               ),
@@ -278,18 +310,19 @@ class _ManagePropertiesScreenState extends State<ManagePropertiesScreen> {
   void _showSortDialog() {
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text("Sort By"),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: ['Name', 'Price', 'Rating'].map((sortOption) {
-            return RadioListTile<String>(
+            return ListTile(
               title: Text(sortOption),
-              value: sortOption,
-              groupValue: _selectedSort,
-              onChanged: (val) {
-                setState(() => _selectedSort = val!);
-                Navigator.pop(context);
+              trailing: _selectedSort == sortOption
+                  ? const Icon(Icons.check, color: Colors.indigo)
+                  : null,
+              onTap: () {
+                setState(() => _selectedSort = sortOption);
+                Navigator.pop(dialogContext);
               },
             );
           }).toList(),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -21,13 +22,14 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final auth = Provider.of<AuthProvider>(context, listen: false);
       if (auth.user == null) {
         Navigator.pushReplacementNamed(context, '/login');
         return;
       }
       _nameController.text = auth.user!.name;
-      _phoneController.text = auth.user!.phone ?? '';
+      _phoneController.text = auth.user!.phone;
     });
   }
 
@@ -54,7 +56,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
-            onPressed: () => _confirmLogout(context, auth),
+            onPressed: _confirmLogout,
           ),
         ],
         bottom: TabBar(
@@ -68,14 +70,14 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
       body: TabBarView(
         controller: _tabController,
         children: [
-          _buildViewTab(context, user),
-          _buildEditTab(context, auth),
+          _buildViewTab(user),
+          _buildEditTab(auth),
         ],
       ),
     );
   }
 
-  Widget _buildViewTab(BuildContext context, user) {
+  Widget _buildViewTab(UserModel user) {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -102,10 +104,10 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
         const SizedBox(height: 16),
         _buildInfoCard(Icons.person, "Name", user.name),
         _buildInfoCard(Icons.email, "Email", user.email),
-        _buildInfoCard(Icons.phone, "Phone", user.phone ?? 'Not set'),
+        _buildInfoCard(Icons.phone, "Phone", user.phone.isEmpty ? 'Not set' : user.phone),
         _buildInfoCard(Icons.verified_user, "Role", user.role),
         const SizedBox(height: 30),
-        _buildGridActions(context),
+        _buildGridActions(),
       ],
     );
   }
@@ -122,7 +124,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
     );
   }
 
-  Widget _buildGridActions(BuildContext context) {
+  Widget _buildGridActions() {
     return GridView.count(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -130,14 +132,14 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
       crossAxisSpacing: 10,
       mainAxisSpacing: 10,
       children: [
-        _gridItem(context, Icons.favorite, "Wishlist", '/wishlist'),
-        _gridItem(context, Icons.book_online, "Bookings", '/my-bookings'),
-        _gridItem(context, Icons.reviews, "Reviews", ''), // Add route if needed
+        _gridItem(Icons.favorite, "Wishlist", '/wishlist'),
+        _gridItem(Icons.book_online, "Bookings", '/my-bookings'),
+        _gridItem(Icons.reviews, "Reviews", ''), // Add route if needed
       ],
     );
   }
 
-  Widget _gridItem(BuildContext context, IconData icon, String label, String route) {
+  Widget _gridItem(IconData icon, String label, String route) {
     return InkWell(
       onTap: route.isNotEmpty ? () => Navigator.pushNamed(context, route) : null,
       child: Card(
@@ -157,7 +159,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
     );
   }
 
-  Widget _buildEditTab(BuildContext context, AuthProvider auth) {
+  Widget _buildEditTab(AuthProvider auth) {
     return Padding(
       padding: const EdgeInsets.all(16),
       child: isLoading
@@ -187,7 +189,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
                   ),
                   const SizedBox(height: 30),
                   ElevatedButton.icon(
-                    onPressed: isLoading ? null : () => _saveChanges(context, auth),
+                    onPressed: isLoading ? null : _saveChanges,
                     icon: const Icon(Icons.save),
                     label: const Text("Save Changes"),
                     style: ElevatedButton.styleFrom(
@@ -201,13 +203,13 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
     );
   }
 
-  Future<void> _saveChanges(BuildContext context, AuthProvider auth) async {
+  Future<void> _saveChanges() async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => isLoading = true);
 
     try {
-      await auth.updateUserProfile(
+      await Provider.of<AuthProvider>(context, listen: false).updateUserProfile(
         name: _nameController.text.trim(),
         phone: _phoneController.text.trim(),
       );
@@ -227,16 +229,17 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
     }
   }
 
-  void _confirmLogout(BuildContext context, AuthProvider auth) {
-    showDialog(
+  Future<void> _confirmLogout() async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text("Logout"),
         content: const Text("Are you sure you want to log out?"),
         actions: [
           TextButton(
             child: const Text("Cancel"),
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext, false),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -244,13 +247,27 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             child: const Text("Logout"),
-            onPressed: () {
-              auth.signOut();
-              Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
-            },
+            onPressed: () => Navigator.pop(dialogContext, true),
           ),
         ],
       ),
     );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await auth.signOut();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Logout failed: ${e.toString()}")),
+        );
+      }
+      return;
+    }
+
+    if (mounted) {
+      Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
+    }
   }
 }

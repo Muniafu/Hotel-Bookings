@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/booking_model.dart';
 import '../services/booking_service.dart';
-import 'notification_provider.dart';
-import 'hotel_provider.dart';
 import 'auth_provider.dart';
 
 class BookingProvider extends ChangeNotifier {
@@ -20,7 +18,7 @@ class BookingProvider extends ChangeNotifier {
       notifyListeners();
       _bookings = await _bookingService.getUserBookings(userId);
     } catch (e) {
-      print('Error loading bookings: $e');
+      debugPrint('Error loading bookings: $e');
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -33,15 +31,18 @@ class BookingProvider extends ChangeNotifier {
       _bookings.add(booking);
       notifyListeners();
     } catch (e) {
-      print('Error creating booking: $e');
+      debugPrint('Error creating booking: $e');
       rethrow;
     }
   }
 
   Future<void> updateBooking(BuildContext context, BookingModel updatedBooking, Map<String, dynamic> changes) async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    if (!authProvider.isAdmin) {
-      throw Exception('Only admins can update bookings');
+    final isOwnerConfirmingPayment = updatedBooking.status == 'confirmed' &&
+        authProvider.user?.uid == updatedBooking.userId &&
+        changes.keys.every((k) => k == 'status' || k == 'paymentId');
+    if (!authProvider.isAdmin && !isOwnerConfirmingPayment) {
+      throw Exception('You can only confirm your own booking after payment');
     }
     try {
       await _bookingService.updateBooking(context, updatedBooking);
@@ -51,14 +52,17 @@ class BookingProvider extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      print('Error updating booking: $e');
+      debugPrint('Error updating booking: $e');
       rethrow;
     }
   }
 
   Future<void> cancelBooking(BuildContext context, String bookingId) async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final booking = _bookings.firstWhere((b) => b.id == bookingId, orElse: () => throw Exception('Booking not found'));
+    final booking = _bookings.firstWhere(
+      (b) => b.id == bookingId,
+      orElse: () => throw Exception('Booking not found'),
+    );
     if (authProvider.user?.uid != booking.userId && !authProvider.isAdmin) {
       throw Exception('Only the booking owner or admin can cancel');
     }
@@ -81,7 +85,7 @@ class BookingProvider extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      print('Error cancelling booking: $e');
+      debugPrint('Error cancelling booking: $e');
       rethrow;
     }
   }

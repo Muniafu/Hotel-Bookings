@@ -5,7 +5,6 @@ import '../../models/hotel_model.dart';
 import '../../models/room_model.dart';
 import '../../providers/hotel_provider.dart';
 import '../../providers/auth_provider.dart';
-import '../booking/booking_screen.dart';
 
 class HotelDetailScreen extends StatefulWidget {
   final HotelModel hotel;
@@ -166,7 +165,7 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
                                         elevation: 2,
                                         child: ListTile(
                                           title: Text(
-                                            '${room.name} - \$${room.pricePerNight.toStringAsFixed(2)}',
+                                            '${room.name} - KES ${room.pricePerNight.toStringAsFixed(2)}',
                                             style: const TextStyle(fontWeight: FontWeight.bold),
                                           ),
                                           subtitle: Text('Capacity: ${room.capacity} guests'),

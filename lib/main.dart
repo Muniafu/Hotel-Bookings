@@ -40,11 +40,9 @@ void main() async {
   final notificationService = NotificationService();
   await notificationService.initFCM();
 
-  final paymentService = PaymentService(
-    paystackPublicKeyTest: 'pk_test_*******', // Replace with your actual public key
-    paystackSecretKey: 'sk_test_********', // Replace with your actual secret key
-    isSandbox: true,
-  );
+final paymentService = PaymentService(
+  baseUrl: const String.fromEnvironment('PAYMENT_API_URL'),
+);
 
   runApp(
     MultiProvider(

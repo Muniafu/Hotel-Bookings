@@ -33,33 +33,87 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     try {
       final hotelProvider = context.read<HotelProvider>();
       final rooms = await hotelProvider.getRoomsByHotel(context, widget.booking.hotelId);
-      final room = rooms.firstWhere((r) => r.id == widget.booking.roomId, orElse: () => RoomModel(
-        id: widget.booking.roomId,
-        hotelId: widget.booking.hotelId,
-        name: 'Unknown Room',
-        type: 'Unknown',
-        description: '',
-        pricePerNight: 0.0,
-        capacity: 1,
-        features: [],
-        images: [],
-        amenities: [],
-      ));
+      final room = rooms.firstWhere(
+        (r) => r.id == widget.booking.roomId,
+        orElse: () => RoomModel(
+          id: widget.booking.roomId,
+          hotelId: widget.booking.hotelId,
+          name: 'Unknown Room',
+          type: 'Unknown',
+          description: '',
+          pricePerNight: 0.0,
+          capacity: 1,
+          features: [],
+          images: [],
+          amenities: [],
+        ),
+      );
       final userSnap = await FirebaseFirestore.instance
           .collection('users')
           .doc(widget.booking.userId)
           .get();
 
-      if (mounted) {
-        setState(() {
-          roomData = room.toMap();
-          userData = userSnap.data();
-          isLoading = false;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        roomData = room.toMap();
+        userData = userSnap.data();
+        isLoading = false;
+      });
     } catch (e) {
       debugPrint("Error loading room/user data: $e");
       if (mounted) setState(() => isLoading = false);
+    }
+  }
+
+  Future<void> _cancelBooking() async {
+    final booking = widget.booking;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text("Cancel Booking?"),
+        content: const Text("Are you sure you want to cancel this booking?"),
+        actions: [
+          TextButton(
+            child: const Text("No"),
+            onPressed: () => Navigator.pop(dialogContext, false),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            child: const Text("Yes, Cancel"),
+            onPressed: () => Navigator.pop(dialogContext, true),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final bookingProvider = Provider.of<BookingProvider>(context, listen: false);
+    final notificationProvider = Provider.of<NotificationProvider>(context, listen: false);
+
+    try {
+      await bookingProvider.cancelBooking(context, booking.id);
+
+      await notificationProvider.sendNotificationToAdmin(
+        title: "Booking Cancelled",
+        body: "Booking ${booking.id.substring(0, 6)} by user ${booking.userId} has been cancelled.",
+      );
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Booking cancelled successfully")),
+      );
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Error cancelling booking: $e")),
+        );
+      }
     }
   }
 
@@ -68,10 +122,9 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     final authProvider = context.watch<AuthProvider>();
     final booking = widget.booking;
 
-    // Role-based check
     if (authProvider.user == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        Navigator.pushReplacementNamed(context, '/login');
+        if (mounted) Navigator.pushReplacementNamed(context, '/login');
       });
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -84,7 +137,6 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Room images carousel
                   if (roomData != null &&
                       roomData!['images'] != null &&
                       (roomData!['images'] as List).isNotEmpty)
@@ -113,7 +165,6 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
 
                   const SizedBox(height: 16),
 
-                  // Booking Timeline
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: _bookingTimeline(
@@ -123,7 +174,6 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                   ),
                   const Divider(height: 32),
 
-                  // Guest Info Card
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Card(
@@ -141,7 +191,6 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
 
                   const Divider(height: 32),
 
-                  // Booking Info Section
                   _sectionTitle("Booking Information"),
                   _infoTile("Booking ID", booking.id),
                   _infoTile("Check-in", booking.checkIn.toString().split(" ").first),
@@ -150,14 +199,12 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
 
                   const Divider(height: 32),
 
-                  // Payment Info Section
                   _sectionTitle("Payment Details"),
-                  _infoTile("Total Price", "\$${booking.totalPrice.toStringAsFixed(2)}"),
+                  _infoTile("Total Price", "KES ${booking.totalPrice.toStringAsFixed(2)}"),
                   _infoTile("Payment ID", booking.paymentId.isEmpty ? "Pending" : booking.paymentId),
 
                   const Divider(height: 32),
 
-                  // Status & Cancel Option
                   _sectionTitle("Booking Status"),
                   ListTile(
                     title: const Text("Status"),
@@ -178,58 +225,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                           minimumSize: const Size.fromHeight(50),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
-                        onPressed: () async {
-                          final confirm = await showDialog(
-                            context: context,
-                            builder: (_) => AlertDialog(
-                              title: const Text("Cancel Booking?"),
-                              content: const Text("Are you sure you want to cancel this booking?"),
-                              actions: [
-                                TextButton(
-                                  child: const Text("No"),
-                                  onPressed: () => Navigator.pop(context, false),
-                                ),
-                                ElevatedButton(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.red,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                  ),
-                                  child: const Text("Yes, Cancel"),
-                                  onPressed: () => Navigator.pop(context, true),
-                                ),
-                              ],
-                            ),
-                          );
-
-                          if (confirm == true) {
-                            try {
-                              await Provider.of<BookingProvider>(context, listen: false)
-                                  .cancelBooking(context, booking.id);
-                              final notificationProvider = context.read<NotificationProvider>();
-                              await notificationProvider.sendNotificationToUser(
-                                userId: booking.userId,
-                                title: "Booking Cancelled",
-                                body: "Your booking ${booking.id.substring(0, 6)} has been cancelled.",
-                              );
-                              await notificationProvider.sendNotificationToAdmin(
-                                title: "Booking Cancelled",
-                                body: "Booking ${booking.id.substring(0, 6)} by user ${booking.userId} has been cancelled.",
-                              );
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text("Booking cancelled successfully")),
-                                );
-                                Navigator.pop(context);
-                              }
-                            } catch (e) {
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text("Error cancelling booking: $e")),
-                                );
-                              }
-                            }
-                          }
-                        },
+                        onPressed: _cancelBooking,
                       ),
                     ),
                 ],
@@ -238,7 +234,6 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     );
   }
 
-  /// --- Helper Widgets ---
   Widget _infoTile(String title, String value) {
     return ListTile(
       title: Text(title),
@@ -263,9 +258,11 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     switch (status.toLowerCase()) {
       case 'confirmed':
         return Colors.green.shade100;
+      case 'pending':
+        return Colors.amber.shade100;
       case 'cancelled':
         return Colors.red.shade100;
-      case 'checked-in':
+      case 'completed':
         return Colors.blue.shade100;
       default:
         return Colors.grey.shade300;
@@ -277,13 +274,9 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         _timelineStep("Check-in", checkIn, true),
-        Expanded(
-          child: Container(height: 2, color: Colors.grey.shade400),
-        ),
+        Expanded(child: Container(height: 2, color: Colors.grey.shade400)),
         _timelineStep("Stay", "In Progress", false, icon: Icons.hotel),
-        Expanded(
-          child: Container(height: 2, color: Colors.grey.shade400),
-        ),
+        Expanded(child: Container(height: 2, color: Colors.grey.shade400)),
         _timelineStep("Check-out", checkOut, false),
       ],
     );

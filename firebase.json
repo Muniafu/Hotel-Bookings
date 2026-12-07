@@ -1,1 +1,45 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"elam-muniafu","appId":"1:848175632202:android:ca08bb1c363b60b6cd3bb3","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"elam-muniafu","configurations":{"android":"1:848175632202:android:ca08bb1c363b60b6cd3bb3","ios":"1:848175632202:ios:a4254c1a2ecbb89dcd3bb3","macos":"1:848175632202:ios:a4254c1a2ecbb89dcd3bb3","web":"1:848175632202:web:d44cc1e67cdd3223cd3bb3","windows":"1:848175632202:web:a2ad4bb9d0088a14cd3bb3"}}}}}}
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "elams-booking",
+          "appId": "1:327372824916:android:73ac374a205a9b24b8e8c1",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "elams-booking",
+          "configurations": {
+            "android": "1:327372824916:android:73ac374a205a9b24b8e8c1",
+            "ios": "1:327372824916:ios:6a6cc837c7cd5494b8e8c1",
+            "macos": "1:327372824916:ios:6a6cc837c7cd5494b8e8c1",
+            "web": "1:327372824916:web:7718570cbaf1709eb8e8c1",
+            "windows": "1:327372824916:web:e1f168f5ee2c61d5b8e8c1"
+          }
+        }
+      }
+    }
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "disallowLegacyRuntimeConfig": true,
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.local"
+      ],
+      "predeploy": [
+        "npm --prefix \"$RESOURCE_DIR\" run lint"
+      ]
+    }
+  ]
+}

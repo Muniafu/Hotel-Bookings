@@ -1,0 +1,177 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return signedIn() && userDoc().role == 'admin';
+    }
+
+    function isSelf(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    // ---------- users ----------
+    match /users/{uid} {
+      // Guest info in booking details: owner reads own doc, admin reads any
+      allow get: if isSelf(uid) || isAdmin();
+      allow list: if isAdmin();
+
+      // Signup: AuthService.signUp creates own doc, role locked to 'user'
+      allow create: if isSelf(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.role == 'user';
+
+      // Profile edits + FCM token updates: owner only, role/uid/email immutable
+      allow update: if isSelf(uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.email == resource.data.email;
+
+      allow delete: if false;
+    }
+
+    // ---------- roles (legacy collection, no longer used by the app) ----------
+    match /roles/{roleId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ---------- hotels ----------
+    match /hotels/{hotelId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ---------- rooms ----------
+    match /rooms/{roomId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+
+      // Per-date availability overrides (RoomAvailabilityScreen) — admin only
+      match /availability/{dateId} {
+        allow read: if signedIn();
+        allow write: if isAdmin();
+      }
+    }
+
+    // ---------- bookings ----------
+    match /bookings/{bookingId} {
+      function changedKeys() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
+
+      allow read: if isSelf(resource.data.userId) || isAdmin();
+
+      // Booking creation (booking_screen): own doc, starts pending, no payment yet
+      allow create: if isSelf(request.resource.data.userId)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.paymentId == ''
+        && request.resource.data.totalPrice is number
+        && request.resource.data.totalPrice > 0
+        && request.resource.data.guests is int
+        && request.resource.data.guests >= 1
+        && request.resource.data.checkIn is string
+        && request.resource.data.checkOut is string;
+
+      allow update: if isAdmin()
+        // Owner confirming after payment: ONLY status + paymentId may change,
+        // and the payment must exist, be successful AND server-verified
+        || (isSelf(resource.data.userId)
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'confirmed'
+          && changedKeys().hasOnly(['status', 'paymentId'])
+          && request.resource.data.paymentId is string
+          && request.resource.data.paymentId != ''
+          && get(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.serverVerified == true
+          && get(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.status == 'successful'
+          && get(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.bookingId == bookingId)
+        // Owner cancelling own pending/confirmed booking: status change only
+        || (isSelf(resource.data.userId)
+          && request.resource.data.status == 'cancelled'
+          && resource.data.status in ['pending', 'confirmed']
+          && changedKeys().hasOnly(['status']));
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- payments ----------
+    // Doc id == Paystack reference. Successful + serverVerified docs are written
+    // ONLY by the Vercel server via the Admin SDK (which bypasses these rules).
+    match /payments/{paymentId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.userId == request.auth.uid);
+
+      // Client records the pending attempt before the browser redirect
+      allow create: if signedIn()
+        && request.resource.data.serverVerified == false
+        && request.resource.data.status in ['pending', 'failed'];
+
+      // Client may only mark its own attempts pending/failed, never verified
+      allow update: if isAdmin()
+        || (signedIn()
+          && resource.data.serverVerified == false
+          && request.resource.data.serverVerified == false
+          && request.resource.data.status in ['pending', 'failed']);
+
+      allow delete: if false;
+    }
+
+    // ---------- notifications ----------
+    match /notifications/{notificationId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.userId == request.auth.uid);
+
+      // Booking/review/signup flows send notifications from the client
+      allow create: if signedIn()
+        && request.resource.data.userId is string
+        && request.resource.data.userId.size() > 0
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 200
+        && request.resource.data.body is string
+        && request.resource.data.body.size() <= 1000
+        && request.resource.data.read == false;
+
+      // Recipient can only mark as read; admins can do anything
+      allow update: if isAdmin()
+        || (signedIn()
+          && resource.data.userId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+          && request.resource.data.read == true);
+
+      allow delete: if isAdmin()
+        || (signedIn() && resource.data.userId == request.auth.uid);
+    }
+
+    // ---------- reviews ----------
+    match /reviews/{reviewId} {
+      allow read: if signedIn();
+
+      // Only your own review, and only for a booking that belongs to you
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.comment is string
+        && request.resource.data.comment.size() > 0
+        && request.resource.data.comment.size() <= 500
+        && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.userId == request.auth.uid;
+
+      allow update, delete: if isAdmin()
+        || resource.data.userId == request.auth.uid;
+    }
+
+    // Everything not matched above is denied by default.
+  }
+}

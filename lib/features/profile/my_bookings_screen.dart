@@ -12,28 +12,31 @@ class MyBookingsScreen extends StatefulWidget {
 }
 
 class _MyBookingsScreenState extends State<MyBookingsScreen> {
-  late Future<void> _loadBookingsFuture;
-  String? _userId;
+  Future<void>? _loadBookingsFuture;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       if (authProvider.user == null) {
         Navigator.pushReplacementNamed(context, '/login');
         return;
       }
-      _userId = authProvider.user!.uid;
       _loadBookings();
     });
   }
 
   Future<void> _loadBookings() async {
-    setState(() {
-      _loadBookingsFuture = Provider.of<BookingProvider>(context, listen: false)
-          .loadBookings(context, _userId!);
-    });
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final userId = authProvider.user?.uid;
+    if (userId == null) return;
+
+    final future = Provider.of<BookingProvider>(context, listen: false)
+        .loadBookings(context, userId);
+    setState(() => _loadBookingsFuture = future);
+    await future;
   }
 
   @override
@@ -117,9 +120,11 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
     switch (status.toLowerCase()) {
       case 'confirmed':
         return Colors.green.shade100;
+      case 'pending':
+        return Colors.amber.shade100;
       case 'cancelled':
         return Colors.red.shade100;
-      case 'checked-in':
+      case 'completed':
         return Colors.blue.shade100;
       default:
         return Colors.grey.shade300;

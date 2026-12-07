@@ -20,17 +20,17 @@ class _SplashScreenState extends State<SplashScreen> {
     {
       'title': 'Easy Hotel Booking',
       'desc': 'Search and book hotels in seconds.',
-      'image': 'assets/images/onboarding1.png',
+      'image': 'assets/images/onboarding.png',
     },
     {
       'title': 'Best Deals',
       'desc': 'Get exclusive discounts and offers.',
-      'image': 'assets/images/onboarding2.png',
+      'image': 'assets/images/onboarding.png',
     },
     {
       'title': 'Real Reviews',
       'desc': 'Read trusted reviews before booking.',
-      'image': 'assets/images/onboarding3.png',
+      'image': 'assets/images/onboarding.png',
     },
   ];
 
@@ -52,14 +52,12 @@ class _SplashScreenState extends State<SplashScreen> {
       final prefs = await SharedPreferences.getInstance();
       final seen = prefs.getBool('onboarding_done') ?? false;
 
-      // Wait for AuthProvider to finish loading user
       await Future.doWhile(() async {
         if (!authProvider.isLoading) return false;
         await Future.delayed(const Duration(milliseconds: 100));
         return true;
       });
 
-      // Navigate based on auth and onboarding status
       if (mounted) {
         if (authProvider.isAuthenticated) {
           Navigator.pushReplacementNamed(
@@ -177,7 +175,8 @@ class _SplashScreenState extends State<SplashScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWideScreen = constraints.maxWidth > 600;
-        final contentWidth = isWideScreen ? constraints.maxWidth * 0.6 : constraints.maxWidth * 0.9;
+        final contentWidth =
+            isWideScreen ? constraints.maxWidth * 0.6 : constraints.maxWidth * 0.9;
 
         return Column(
           children: [
@@ -190,37 +189,39 @@ class _SplashScreenState extends State<SplashScreen> {
                   final item = onboardingData[index];
                   return ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: contentWidth),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Image.asset(
-                          item['image']!,
-                          height: isWideScreen ? 400 : 300,
-                          fit: BoxFit.contain,
-                          errorBuilder: (context, error, stackTrace) => Container(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Image.asset(
+                            item['image']!,
                             height: isWideScreen ? 400 : 300,
-                            color: Colors.grey[200],
-                            child: const Icon(Icons.broken_image, size: 100),
+                            fit: BoxFit.contain,
+                            errorBuilder: (context, error, stackTrace) => Container(
+                              height: isWideScreen ? 400 : 300,
+                              color: Colors.grey[200],
+                              child: const Icon(Icons.broken_image, size: 100),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 30),
-                        Text(
-                          item['title']!,
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: Colors.indigo,
-                              ),
-                        ),
-                        const SizedBox(height: 10),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 30),
-                          child: Text(
-                            item['desc']!,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodyLarge,
+                          const SizedBox(height: 30),
+                          Text(
+                            item['title']!,
+                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.indigo,
+                                ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 10),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 30),
+                            child: Text(
+                              item['desc']!,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodyLarge,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   );
                 },
@@ -249,7 +250,7 @@ class _SplashScreenState extends State<SplashScreen> {
                 children: [
                   TextButton(
                     onPressed: _completeOnboarding,
-                    child: Text(
+                    child: const Text(
                       "Skip",
                       style: TextStyle(color: Colors.indigo, fontSize: 16),
                     ),
@@ -257,8 +258,9 @@ class _SplashScreenState extends State<SplashScreen> {
                   Row(
                     children: [
                       TextButton(
-                        onPressed: () => Navigator.pushReplacementNamed(context, '/login'),
-                        child: Text(
+                        onPressed: () =>
+                            Navigator.pushReplacementNamed(context, '/login'),
+                        child: const Text(
                           "Log In",
                           style: TextStyle(color: Colors.indigo, fontSize: 16),
                         ),
@@ -278,11 +280,15 @@ class _SplashScreenState extends State<SplashScreen> {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.indigo,
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
                         ),
                         child: Text(
-                          _currentIndex == onboardingData.length - 1 ? "Get Started" : "Next",
+                          _currentIndex == onboardingData.length - 1
+                              ? "Get Started"
+                              : "Next",
                           style: const TextStyle(fontSize: 16),
                         ),
                       ),

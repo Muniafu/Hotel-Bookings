@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:uuid/uuid.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/notification_provider.dart';
@@ -46,17 +45,20 @@ class _SubmitReviewScreenState extends State<SubmitReviewScreen> {
       return;
     }
 
-    // Verify booking exists and belongs to user
-    bookingProvider.bookings.firstWhere(
+    final isOwnBooking = bookingProvider.bookings.any(
       (b) => b.id == widget.bookingId && b.userId == authProvider.user!.uid,
-      orElse: () => throw Exception('Booking not found or not authorized'),
     );
+    if (!isOwnBooking) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("You can only review your own bookings.")),
+      );
+      return;
+    }
 
     setState(() => isSubmitting = true);
 
     try {
       final review = {
-        'id': const Uuid().v4(),
         'bookingId': widget.bookingId,
         'hotelId': widget.hotelId,
         'rating': rating,
@@ -67,7 +69,6 @@ class _SubmitReviewScreenState extends State<SubmitReviewScreen> {
 
       await FirebaseFirestore.instance.collection('reviews').add(review);
 
-      // Send admin notification
       await notificationProvider.sendNotificationToAdmin(
         title: "New Review Submitted",
         body: "User ${authProvider.user!.uid} submitted a review for booking ${widget.bookingId.substring(0, 6)}.",
@@ -94,10 +95,9 @@ class _SubmitReviewScreenState extends State<SubmitReviewScreen> {
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
 
-    // Role-based check
     if (authProvider.user == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        Navigator.pushReplacementNamed(context, '/login');
+        if (mounted) Navigator.pushReplacementNamed(context, '/login');
       });
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }

@@ -41,18 +41,17 @@ dependencies:
   intl: ^0.20.2
   flutter_localization: ^0.3.3
   meta: ^1.16.0
-  cloud_functions: ^6.0.0
   firebase_storage: ^13.0.0
   image_picker: ^1.2.0
-  reorderable_grid_view: ^2.2.8
   uuid: ^4.5.1
   fl_chart: ^1.0.0
   cached_network_image: ^3.4.1
   firebase_analytics: ^12.0.0
-  pay_with_paystack: ^1.0.14
   http: ^1.5.0
   table_calendar: ^3.2.0
   flutter_local_notifications: ^19.4.1
+  url_launcher: ^6.3.3
+  shared_preferences: ^2.5.6
 
 
   # The following adds the Cupertino Icons font to your application.

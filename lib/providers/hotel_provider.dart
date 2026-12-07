@@ -12,7 +12,7 @@ class HotelProvider extends ChangeNotifier {
   final Map<String, List<RoomModel>> _roomCache = {};
   final List<HotelModel> _hotels = [];
   List<HotelModel> get hotels => List.unmodifiable(_hotels);
-  List<RoomModel> _rooms = [];
+  final List<RoomModel> _rooms = [];
   List<RoomModel> get rooms => _rooms;
   bool _isLoading = false;
   bool get isLoading => _isLoading;
@@ -37,7 +37,7 @@ class HotelProvider extends ChangeNotifier {
       }
       return hotel;
     } catch (e) {
-      print('Error fetching hotel: $e');
+      debugPrint('Error fetching hotel: $e');
       return null;
     }
   }
@@ -53,7 +53,7 @@ class HotelProvider extends ChangeNotifier {
       _hotelCache[hotel.id] = hotel;
       notifyListeners();
     } catch (e) {
-      print('Error adding hotel: $e');
+      debugPrint('Error adding hotel: $e');
       rethrow;
     }
   }
@@ -85,7 +85,7 @@ class HotelProvider extends ChangeNotifier {
       }
       if (snap.docs.length < _pageSize) _hasMore = false;
     } catch (e) {
-      print('fetchHotels error: $e');
+      debugPrint('fetchHotels error: $e');
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -106,7 +106,7 @@ class HotelProvider extends ChangeNotifier {
       notifyListeners();
       await fetchHotels(refresh: true);
     } catch (e) {
-      print('Error searching hotels: $e');
+      debugPrint('Error searching hotels: $e');
     }
   }
 
@@ -121,7 +121,7 @@ class HotelProvider extends ChangeNotifier {
       _roomCache[hotelId] = rooms;
       return rooms;
     } catch (e) {
-      print('Error fetching rooms: $e');
+      debugPrint('Error fetching rooms: $e');
       return [];
     } finally {
       _isLoading = false;
@@ -135,7 +135,7 @@ class HotelProvider extends ChangeNotifier {
     try {
       await _hotelService.getHotelById(hotelId);
     } catch (e) {
-      print('prefetchHotelDetails error: $e');
+      debugPrint('prefetchHotelDetails error: $e');
     }
   }
 
@@ -151,7 +151,7 @@ class HotelProvider extends ChangeNotifier {
       _hotels.removeWhere((h) => hotelIds.contains(h.id));
       notifyListeners();
     } catch (e) {
-      print('Error deleting hotels: $e');
+      debugPrint('Error deleting hotels: $e');
       rethrow;
     }
   }
@@ -169,7 +169,6 @@ class HotelProvider extends ChangeNotifier {
         id: h.id,
         name: h.name,
         address: h.address,
-        coordinates: h.coordinates,
         description: h.description,
         amenities: h.amenities,
         images: h.images,
@@ -180,15 +179,13 @@ class HotelProvider extends ChangeNotifier {
         avgPrice: h.avgPrice,
         basePrice: h.basePrice,
         taxRate: h.taxRate,
-        seoTags: h.seoTags,
         availableRooms: h.availableRooms,
-        tags: h.tags,
       );
       await _hotelService.updateHotel(updated);
       _hotels[idx] = updated;
       notifyListeners();
     } catch (e) {
-      print('Error approving hotel: $e');
+      debugPrint('Error approving hotel: $e');
       rethrow;
     }
   }

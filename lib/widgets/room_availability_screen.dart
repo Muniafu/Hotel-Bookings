@@ -28,14 +28,22 @@ class _RoomAvailabilityScreenState extends State<RoomAvailabilityScreen> {
   }
 
   Future<void> _saveAvailability() async {
-    final dateId = _selectedDay!.toIso8601String().split('T')[0];
-    await FirebaseFirestore.instance
-        .collection('rooms')
-        .doc(widget.roomId)
-        .collection('availability')
-        .doc(dateId)
-        .set({'available': available, 'price': customPrice});
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Saved!")));
+    final selected = _selectedDay;
+    if (selected == null) return;
+
+    final dateId = selected.toIso8601String().split('T')[0];
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await FirebaseFirestore.instance
+          .collection('rooms')
+          .doc(widget.roomId)
+          .collection('availability')
+          .doc(dateId)
+          .set({'available': available, 'price': customPrice});
+      messenger.showSnackBar(const SnackBar(content: Text("Saved!")));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text("Save failed: $e")));
+    }
   }
 
   @override
@@ -56,6 +64,7 @@ class _RoomAvailabilityScreenState extends State<RoomAvailabilityScreen> {
               });
 
               final data = await _loadAvailability(selected);
+              if (!mounted) return;
               setState(() {
                 available = data['available'] ?? true;
                 customPrice = (data['price'] as num?)?.toDouble();
@@ -79,8 +88,11 @@ class _RoomAvailabilityScreenState extends State<RoomAvailabilityScreen> {
                 ),
               ),
             ),
-            ElevatedButton(onPressed: _saveAvailability, child: const Text("Save for Selected Date"))
-          ]
+            ElevatedButton(
+              onPressed: _saveAvailability,
+              child: const Text("Save for Selected Date"),
+            ),
+          ],
         ],
       ),
     );

@@ -51,42 +51,39 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyBvfhKD0ETXUPTi9aNPSpIKUJ49AogpVY8',
-    appId: '1:327372824916:android:4cc66569124e09afb8e8c1',
+    appId: '1:327372824916:android:73ac374a205a9b24b8e8c1',
     messagingSenderId: '327372824916',
     projectId: 'elams-booking',
     databaseURL: 'https://elams-booking-default-rtdb.firebaseio.com',
     storageBucket: 'elams-booking.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyCif6M5MZ74wX55m6R6l71ECsebA2nu0ew',
-    appId: '1:327372824916:ios:07aed4551ddcdf05b8e8c1',
+    appId: '1:327372824916:ios:6a6cc837c7cd5494b8e8c1',
     messagingSenderId: '327372824916',
     projectId: 'elams-booking',
     databaseURL: 'https://elams-booking-default-rtdb.firebaseio.com',
     storageBucket: 'elams-booking.firebasestorage.app',
-    iosBundleId: 'com.example.hotelBookingApp',
+    iosBundleId: 'com.example.muniafu',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyCif6M5MZ74wX55m6R6l71ECsebA2nu0ew',
-    appId: '1:327372824916:ios:07aed4551ddcdf05b8e8c1',
+    appId: '1:327372824916:ios:6a6cc837c7cd5494b8e8c1',
     messagingSenderId: '327372824916',
     projectId: 'elams-booking',
     databaseURL: 'https://elams-booking-default-rtdb.firebaseio.com',
     storageBucket: 'elams-booking.firebasestorage.app',
-    iosBundleId: 'com.example.hotelBookingApp',
+    iosBundleId: 'com.example.muniafu',
   );
 
   static const FirebaseOptions windows = FirebaseOptions(
-    apiKey: 'AIzaSyDoT0S5Y9w13t9emKg8fSQl-FYhJSPdth0',
-    appId: '1:327372824916:web:8afdc184b1f45335b8e8c1',
+    apiKey: 'AIzaSyAE_SSdG-ucBNk6YKs5-zFDDgPHX9erlTQ',
+    appId: '1:327372824916:web:e1f168f5ee2c61d5b8e8c1',
     messagingSenderId: '327372824916',
     projectId: 'elams-booking',
     authDomain: 'elams-booking.firebaseapp.com',
     databaseURL: 'https://elams-booking-default-rtdb.firebaseio.com',
     storageBucket: 'elams-booking.firebasestorage.app',
-    measurementId: 'G-CX6JYF504K',
+    measurementId: 'G-ETB95QQ8E7',
   );
-
 }
